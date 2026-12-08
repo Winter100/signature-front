@@ -1,0 +1,95 @@
+"use client";
+
+import { useQuery } from "@tanstack/react-query";
+import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
+import { Users } from "lucide-react";
+import Link from "next/link";
+import { useState, type ReactElement } from "react";
+
+import { CreatorFilters } from "@/app/request/_features/components/creator-filters";
+import { CreatorIdentity } from "@/app/request/_features/components/creator-identity";
+import {
+  useCreatorDirectory,
+  creatorPlatformsQuery,
+  type DirectoryCreator,
+} from "@/app/request/_features/creator-directory";
+
+const gridClass: string = "grid max-w-4xl grid-cols-1 gap-4 min-[420px]:grid-cols-2 md:grid-cols-3 sm:gap-6";
+
+export const CreatorSearch = (): ReactElement => {
+  const [selectedPlatform, setSelectedPlatform] = useState<string | null>(null);
+  const directory = useCreatorDirectory();
+  const platformQuery = useQuery(creatorPlatformsQuery);
+  const creators: readonly DirectoryCreator[] = directory.data ?? [];
+  const platforms: readonly string[] = platformQuery.data?.map(({ value }) => value) ?? [];
+  const filter: string | null =
+    !platformQuery.isError && selectedPlatform !== null && platforms.includes(selectedPlatform)
+      ? selectedPlatform
+      : null;
+  const matches: readonly DirectoryCreator[] = filter === null
+    ? creators
+    : creators.filter((creator: DirectoryCreator): boolean => creator.platforms.includes(filter));
+
+  return (
+    <>
+      {platformQuery.isError ? (
+        <div className="mb-6 flex flex-wrap items-center gap-3">
+          <p role="alert" className="text-sm text-destructive">플랫폼을 불러오지 못했습니다.</p>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            disabled={platformQuery.isFetching}
+            onClick={() => void platformQuery.refetch()}
+          >
+            플랫폼 다시 시도
+          </Button>
+        </div>
+      ) : platformQuery.isPending ? (
+        <p role="status" className="mb-6 text-sm text-muted-foreground">플랫폼을 불러오는 중입니다.</p>
+      ) : (
+        <CreatorFilters platforms={platforms} selected={filter} onSelect={setSelectedPlatform} />
+      )}
+      {directory.isPending ? (
+        <p role="status" className="text-sm text-muted-foreground">크리에이터 목록을 불러오는 중입니다.</p>
+      ) : directory.isError ? (
+        <div className="flex flex-wrap items-center gap-3">
+          <p role="alert" className="text-sm text-destructive">크리에이터 목록을 불러오지 못했습니다.</p>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            disabled={directory.isFetching}
+            onClick={() => void directory.refetch()}
+          >
+            크리에이터 목록 다시 시도
+          </Button>
+        </div>
+      ) : matches.length > 0 ? (
+        <ul className={gridClass}>
+          {matches.map((creator: DirectoryCreator) => (
+            <li key={creator.id}>
+              <Card asChild className="block h-full p-4 transition-colors hover:border-primary hover:bg-primary/5 sm:p-4">
+                <Link href={`/request/${creator.id}`}>
+                  <CreatorIdentity creator={creator} size={56} />
+                </Link>
+              </Card>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <div className="mx-auto grid max-w-4xl justify-items-center gap-4 rounded-xl border border-dashed border-border bg-background px-4 py-10 text-center">
+          <span className="grid size-12 place-items-center rounded-full bg-primary/15 text-primary">
+            <Users aria-hidden="true" className="size-5" />
+          </span>
+          <p role="status" className="text-sm font-bold">
+            {creators.length === 0
+              ? "현재 사인 요청을 받을 수 있는 크리에이터가 없습니다."
+              : "이 플랫폼에서 사인 요청을 받을 수 있는 크리에이터가 없습니다."}
+          </p>
+        </div>
+      )}
+    </>
+  );
+};
