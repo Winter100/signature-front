@@ -9,11 +9,14 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { isAxiosError } from "axios";
 import { useRef, useState, type FormEvent, type ReactElement } from "react";
 
-import { activitySummaryQueryKey, memberQueryKey } from "@/app/_features/providers/auth-provider";
+import { activitySummaryQueryKey, memberQueryKey, useAuthSession } from "@/app/_features/providers/auth-provider";
 import { useMemberRequest } from "@/app/_features/hooks/member-request";
 import { CreatorIdentity } from "@/app/request/_features/components/creator-identity";
 import type { DirectoryCreator } from "@/app/request/_features/creator-directory";
 import { RequestDetails } from "./request-details";
+
+const recipientMaxLength: number = 15;
+const inscriptionMaxLength: number = 30;
 
 type RequestDraft = Readonly<{ recipient: string; inscription: string; message: string }>;
 type RequestInput = Readonly<{ nickname: string | null; signInscription: string | null; messageToCreator: string }>;
@@ -35,6 +38,7 @@ export const RequestForm = ({ creator, onSubmitted }: RequestFormProps): ReactEl
   const messageField = useRef<HTMLTextAreaElement>(null);
   const [draft, setDraft] = useState<RequestDraft>({ recipient: "", inscription: "", message: "" });
   const [messageError, setMessageError] = useState<boolean>(false);
+  const { session } = useAuthSession();
   const memberRequest = useMemberRequest();
   const queryClient = useQueryClient();
   const request = useMutation({
@@ -48,6 +52,7 @@ export const RequestForm = ({ creator, onSubmitted }: RequestFormProps): ReactEl
     },
   });
   const recipient: string = draft.recipient.trim();
+  const previewRecipient: string = recipient || session?.simpleMember.nickname || "";
   const inscription: string = draft.inscription.trim();
   const message: string = draft.message.trim();
 
@@ -69,32 +74,44 @@ export const RequestForm = ({ creator, onSubmitted }: RequestFormProps): ReactEl
   };
 
   return (
-    <form className="grid items-start gap-4 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]" noValidate onSubmit={submitRequest}>
+    <form className="grid gap-4 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]" noValidate onSubmit={submitRequest}>
       <Card asChild>
-        <section aria-labelledby="request-editor" className="space-y-4">
+        <section aria-labelledby="request-editor" className="flex flex-col gap-4">
           <h2 id="request-editor" className="text-lg font-display font-normal">요청 작성</h2>
           <div className="rounded-xl bg-muted/70 px-3 py-2.5 text-sm">
             <CreatorIdentity creator={creator} size={36} />
           </div>
           <div className="grid gap-3 sm:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
             <div className="space-y-1.5">
-              <Label htmlFor="recipient" className="text-sm font-bold">
-                받는 분 이름 <span className="text-xs font-normal text-muted-foreground">(선택)</span>
-              </Label>
-              <Input id="recipient" name="recipient" maxLength={255} disabled={request.isPending}
+              <div className="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-1">
+                <Label htmlFor="recipient" className="text-sm font-bold">
+                  받는 분 이름 <span className="text-xs font-normal text-muted-foreground">(선택)</span>
+                </Label>
+                <span id="recipient-count" className="text-xs text-muted-foreground tabular-nums">
+                  {draft.recipient.length}/{recipientMaxLength}
+                </span>
+              </div>
+              <Input id="recipient" name="recipient" maxLength={recipientMaxLength} disabled={request.isPending}
+                aria-describedby="recipient-count"
                 value={draft.recipient} onChange={(event) => updateDraft("recipient", event.target.value)}
                 className="px-3 py-2.5 text-sm placeholder:text-xs" placeholder="예: 지우" />
             </div>
             <div className="space-y-1.5">
-              <Label htmlFor="inscription" className="text-sm font-bold">
-                사인에 넣을 문구 <span className="text-xs font-normal text-muted-foreground">(선택)</span>
-              </Label>
-              <Input id="inscription" name="inscription" maxLength={255} disabled={request.isPending}
+              <div className="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-1">
+                <Label htmlFor="inscription" className="text-sm font-bold">
+                  사인에 넣고 싶은 문구 <span className="text-xs font-normal text-muted-foreground">(선택)</span>
+                </Label>
+                <span id="inscription-count" className="text-xs text-muted-foreground tabular-nums">
+                  {draft.inscription.length}/{inscriptionMaxLength}
+                </span>
+              </div>
+              <Input id="inscription" name="inscription" maxLength={inscriptionMaxLength} disabled={request.isPending}
+                aria-describedby="inscription-count"
                 value={draft.inscription} onChange={(event) => updateDraft("inscription", event.target.value)}
                 className="px-3 py-2.5 text-sm placeholder:text-xs" placeholder="예: 오늘도 좋은 하루 보내요!" />
             </div>
           </div>
-          <div className="space-y-1.5">
+          <div className="flex flex-1 flex-col gap-1.5">
             <div className="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-1">
               <Label htmlFor="request-message" className="text-sm font-bold">크리에이터에게 전할 메시지</Label>
               <span aria-hidden="true" className="text-xs text-muted-foreground tabular-nums">{draft.message.length} / 200</span>
@@ -110,7 +127,7 @@ export const RequestForm = ({ creator, onSubmitted }: RequestFormProps): ReactEl
               disabled={request.isPending}
               value={draft.message}
               onChange={(event) => updateDraft("message", event.target.value)}
-              className="block h-28 resize-none px-3 py-2.5 text-xs"
+              className="block min-h-20 flex-1 resize-none px-3 py-2.5 text-xs"
               placeholder="사인을 요청하는 이유나 응원의 말을 적어 보세요."
             />
             {messageError && <p id="message-error" role="alert" className="text-xs text-destructive">전하고 싶은 메시지를 입력해 주세요.</p>}
@@ -120,8 +137,8 @@ export const RequestForm = ({ creator, onSubmitted }: RequestFormProps): ReactEl
       <Card asChild>
         <section aria-labelledby="request-preview">
           <h2 id="request-preview" className="text-lg font-display font-normal">요청 미리보기</h2>
-          <RequestDetails creatorName={creator.nickname} creatorRole={creator.role} recipient={recipient} inscription={inscription}
-            message={message} showMessagePlaceholder />
+          <RequestDetails creatorName={creator.nickname} creatorRole={creator.role} recipient={previewRecipient} inscription={inscription}
+            message={message} showEmptyFields />
           <Button type="submit" disabled={request.isPending} className="mt-4 w-full text-sm">
             {request.isPending ? "보내는 중…" : "요청하기"}
           </Button>

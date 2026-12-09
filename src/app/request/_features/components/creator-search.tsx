@@ -1,5 +1,7 @@
 "use client";
 
+import { Skeleton } from "@/components/ui/skeleton";
+
 import { useQuery } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -47,12 +49,24 @@ export const CreatorSearch = (): ReactElement => {
           </Button>
         </div>
       ) : platformQuery.isPending ? (
-        <p role="status" className="mb-6 text-sm text-muted-foreground">플랫폼을 불러오는 중입니다.</p>
+        <div role="status" aria-label="플랫폼을 불러오는 중입니다." className="mb-6 flex flex-wrap gap-2">
+          {[1, 2, 3, 4].map((item: number) => <Skeleton key={item} className="h-8 w-16 rounded-full" />)}
+        </div>
       ) : (
         <CreatorFilters platforms={platforms} selected={filter} onSelect={setSelectedPlatform} />
       )}
       {directory.isPending ? (
-        <p role="status" className="text-sm text-muted-foreground">크리에이터 목록을 불러오는 중입니다.</p>
+        <div role="status" aria-label="크리에이터 목록을 불러오는 중입니다." className={gridClass}>
+          {[1, 2, 3].map((item: number) => (
+            <Card key={item} className="flex items-center gap-3 p-4 sm:p-4">
+              <Skeleton className="size-14 shrink-0 rounded-full" />
+              <div className="min-w-0 flex-1 space-y-2">
+                <Skeleton className="h-4 w-24 max-w-full" />
+                <Skeleton className="h-3 w-16 max-w-full" />
+              </div>
+            </Card>
+          ))}
+        </div>
       ) : directory.isError ? (
         <div className="flex flex-wrap items-center gap-3">
           <p role="alert" className="text-sm text-destructive">크리에이터 목록을 불러오지 못했습니다.</p>

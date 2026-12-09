@@ -1,5 +1,7 @@
 "use client";
 
+import { Skeleton } from "@/components/ui/skeleton";
+
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { isAxiosError } from "axios";
 import { ArrowLeft } from "lucide-react";
@@ -108,7 +110,16 @@ export const CreatorApplicationDetail = (): ReactElement => {
           <p role="alert" className="text-sm text-destructive">
             {notFound ? "신청서를 찾을 수 없습니다." : "신청서를 불러오지 못했습니다."}
           </p>
-        ) : <p role="status" className="text-sm text-muted-foreground">신청서를 불러오는 중입니다.</p>}
+        ) : (
+          <div role="status" aria-label="신청서를 불러오는 중입니다." className="space-y-4 rounded-xl border border-border p-4">
+            <div className="flex items-center gap-3">
+              <Skeleton className="size-10 rounded-full" />
+              <Skeleton className="h-4 w-32" />
+            </div>
+            <Skeleton className="h-4 w-48 max-w-full" />
+            <Skeleton className="h-24 w-full rounded-lg" />
+          </div>
+        )}
         {detail.isError && !notFound && (
           <Button type="button" size="sm" variant="outline" className="border-border" disabled={detail.isFetching}
             onClick={() => void detail.refetch()}>다시 시도</Button>

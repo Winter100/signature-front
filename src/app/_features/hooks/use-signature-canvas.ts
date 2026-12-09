@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, type ComponentPropsWithRef, type PointerEvent, type RefObject } from "react";
+import { useCallback, useRef, type ComponentPropsWithRef, type PointerEvent, type RefObject } from "react";
 import {
   paintSignature, recordingPointLimit, recordingTimeLimit, signatureHeight, signatureWidth,
   type SignaturePen, type SignaturePoint, type SignatureRecording, type TimedPoint,
@@ -112,13 +112,13 @@ export const useSignatureCanvas = (
     }
   };
 
-  const clearCanvas = (): void => {
+  const clearCanvas = useCallback((): void => {
     canvas.current?.getContext("2d")?.clearRect(0, 0, signatureWidth, signatureHeight);
     stroke.current = null;
     hasSignatureRef.current = false;
     if (recording.current) recording.current = emptyRecording();
     onDraw(false);
-  };
+  }, [onDraw]);
 
   const canvasProps: ComponentPropsWithRef<"canvas"> = {
     ref: canvas,

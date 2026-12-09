@@ -1,5 +1,7 @@
 "use client";
 
+import { Skeleton } from "@/components/ui/skeleton";
+
 import { useQuery } from "@tanstack/react-query";
 import { Inbox } from "lucide-react";
 import Link from "next/link";
@@ -45,7 +47,19 @@ export const CreatorApplicationList = (): ReactElement => {
         ))}
       </div>
       {applications.isPending ? (
-        <p role="status" className="text-sm text-muted-foreground">신청 목록을 불러오는 중입니다.</p>
+        <div role="status" aria-label="신청 목록을 불러오는 중입니다."
+          className="divide-y divide-border rounded-xl border border-border">
+          {[1, 2, 3].map((item: number) => (
+            <div key={item} className="flex items-center gap-3 px-4 py-3">
+              <Skeleton className="size-9 shrink-0 rounded-full" />
+              <div className="min-w-0 flex-1 space-y-2">
+                <Skeleton className="h-3 w-32 max-w-full" />
+                <Skeleton className="h-3 w-24 max-w-full" />
+              </div>
+              <Skeleton className="h-3 w-16 shrink-0" />
+            </div>
+          ))}
+        </div>
       ) : applications.isError ? (
         <div className="space-y-2">
           <p role="alert" className="text-sm text-destructive">신청 목록을 불러오지 못했습니다.</p>

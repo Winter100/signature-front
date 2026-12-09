@@ -7,15 +7,17 @@ import { snapshotRecording, useSignatureCanvas } from "@/app/_features/hooks/use
 import { SignatureTools, useSignatureTools } from "@/app/_features/hooks/use-signature-tools";
 import {
   personalSignaturesPath, usePersonalSignatureDetail, usePersonalSignatureImage, usePersonalSignatures,
+  signatureTitleMaxLength, signatureDescriptionMaxLength,
 } from "@/app/_features/hooks/use-personal-signatures";
 import { signatureHeight, signatureWidth, type SignatureRecording } from "@/app/_features/signature-recording";
 import { uploadSignatureImage } from "@/app/_features/upload-signature-image";
 import { Button } from "@/components/ui/button";
+import { Skeleton } from "@/components/ui/skeleton";
 import { SignaturePlayback } from "./signature-playback";
 
 type SaveDraft = Readonly<{
   canvas: HTMLCanvasElement;
-  title: string;
+  title: string | null;
   description: string;
   representative: boolean;
   recording: SignatureRecording;
@@ -47,6 +49,8 @@ const PracticeEditor = ({ initialId }: Readonly<{ initialId: string | null }>): 
   const [description, setDescription] = useState<string>("");
   const [representative, setRepresentative] = useState<boolean>(false);
   const [replay, setReplay] = useState<SignatureRecording | null>(null);
+  const [replaying, setReplaying] = useState<boolean>(false);
+  const [guideRequested, setGuideRequested] = useState<boolean>(true);
   const guideCanvas = useRef<HTMLCanvasElement>(null);
   const replayCanvas = useRef<HTMLCanvasElement>(null);
   const saving = useRef<boolean>(false);
@@ -56,11 +60,14 @@ const PracticeEditor = ({ initialId }: Readonly<{ initialId: string | null }>): 
   const guideRecording: SignatureRecording | null | undefined = detail.data?.recording;
   const guideImage = usePersonalSignatureImage(guideRecording === null ? selected : null);
   const queryClient = useQueryClient();
-  const drawing = useSignatureCanvas((ink) => {
+  const onDraw = useCallback((ink: boolean): void => {
     setHasInk(ink);
+    setReplay(null);
     setError("");
     setSaved(false);
-  }, tools.pen, true);
+  }, []);
+  const drawing = useSignatureCanvas(onDraw, tools.pen, true);
+  const clearPractice: () => void = drawing.clearCanvas;
   const attachGuideImage = useCallback((image: HTMLImageElement | null): (() => void) | undefined => {
     if (!image || !guideImage.data) return;
     const url: string = URL.createObjectURL(guideImage.data);
@@ -86,11 +93,20 @@ const PracticeEditor = ({ initialId }: Readonly<{ initialId: string | null }>): 
     onSettled: () => { saving.current = false; },
   });
 
+  const guidePlaying: boolean = Boolean(guideRecording) && guideRequested && !replaying && !save.isPending;
+  const playing: boolean = replaying || guidePlaying;
+  const locked: boolean = save.isPending || playing;
+
+  const selectGuide = (id: number | null): void => {
+    setSelected(id);
+    setGuideRequested(id !== null);
+  };
+
   const readRecording = (): SignatureRecording | null => {
     const draft = drawing.recording.current;
     if (!draft?.strokes.length) return null;
     if (draft.overflow) {
-      setError("재생 기록은 최대 10분, 20,000개 입력까지 지원합니다. 전체 지우기 후 다시 그려 주세요.");
+      setError("재생 기록은 최대 10분, 20,000개 입력까지 지원합니다. 연습의 지우기 버튼을 누른 후 다시 그려 주세요.");
       return null;
     }
     return snapshotRecording(draft);
@@ -98,20 +114,18 @@ const PracticeEditor = ({ initialId }: Readonly<{ initialId: string | null }>): 
 
   const register = (): void => {
     const canvas: HTMLCanvasElement | null = drawing.canvas.current;
-    if (selected !== null || replay || !canvas || drawing.activePointer.current || !drawing.hasSignatureRef.current || saving.current) return;
-    const trimmedTitle: string = title.trim();
-    if (!trimmedTitle) return;
+    if (locked || !canvas || drawing.activePointer.current || !drawing.hasSignatureRef.current || saving.current) return;
     const recording: SignatureRecording | null = readRecording();
     if (!recording) return;
     setError("");
     setSaved(false);
     saving.current = true;
-    save.mutate({ canvas, title: trimmedTitle, description: description.trim(), representative, recording });
+    save.mutate({ canvas, title: title.trim() || null, description: description.trim(), representative, recording });
   };
 
   const download = (): void => {
     const canvas: HTMLCanvasElement | null = drawing.canvas.current;
-    if (selected !== null || replay || saving.current || !canvas || drawing.activePointer.current || !drawing.hasSignatureRef.current) return;
+    if (locked || saving.current || !canvas || drawing.activePointer.current || !drawing.hasSignatureRef.current) return;
     const png: HTMLCanvasElement = document.createElement("canvas");
     png.width = signatureWidth;
     png.height = signatureHeight;
@@ -126,79 +140,105 @@ const PracticeEditor = ({ initialId }: Readonly<{ initialId: string | null }>): 
     link.click();
   };
 
-  const locked: boolean = save.isPending || replay !== null;
-  const saveLocked: boolean = locked || selected !== null;
+  const playPractice = (): void => {
+    if (locked || drawing.activePointer.current || saving.current) return;
+    const recording: SignatureRecording | null = readRecording();
+    if (recording) {
+      setReplay(recording);
+      setReplaying(true);
+    }
+  };
+
   return (
-    <div className="grid gap-3" aria-busy={save.isPending}>
-      <div className="flex flex-wrap items-center gap-2 text-sm">
-        <label htmlFor="practice-signature">따라 그릴 사인</label>
-        <select id="practice-signature" value={selected ?? ""} disabled={save.isPending || list.isPending}
-          className="max-w-full rounded-md border border-border bg-background p-2"
-          onChange={(event) => {
-            drawing.clearCanvas();
-            setSelected(event.currentTarget.value ? Number(event.currentTarget.value) : null);
-            setReplay(null);
-          }}>
-          <option value="">선택 안 함</option>
-          {selected !== null && !list.data?.some(({ id }) => id === selected) &&
-            <option value={selected}>사인 #{selected}</option>}
-          {list.data?.map(({ id, title: signatureTitle, representative: isRepresentative }) => (
-            <option key={id} value={id}>{signatureTitle ?? `사인 #${id}`}{isRepresentative ? " · 대표" : ""}</option>
-          ))}
-        </select>
-      </div>
+    <div className="grid grid-cols-1 gap-3" aria-busy={save.isPending}>
       {(list.isError || detail.isError || guideImage.isError) &&
         <p role="alert" className="text-sm text-destructive">저장한 사인을 불러오지 못했습니다.</p>}
       {selected !== null && (detail.isPending || (guideRecording === null && guideImage.isPending)) &&
-        <p role="status" className="text-sm text-muted-foreground">가이드 사인을 불러오는 중입니다.</p>}
-      <SignatureTools tools={tools} disabled={locked} onClear={drawing.clearCanvas} />
+        <Skeleton label="가이드 사인을 불러오는 중입니다." className="h-4 w-40 max-w-full" />}
+      <div className={playing ? "opacity-70" : undefined}>
+        <SignatureTools tools={tools} disabled={locked} allowEraser={false} />
+      </div>
       <div className="relative mx-auto w-full max-w-3xl overflow-hidden rounded-xl border border-border bg-white">
         {guideRecording &&
           <canvas ref={guideCanvas} width={signatureWidth} height={signatureHeight} aria-hidden="true"
-            className="pointer-events-none absolute inset-0 h-full w-full opacity-30" hidden={replay !== null} />}
-        {guideRecording === null && guideImage.data && replay === null && (
+            className="pointer-events-none absolute inset-0 h-full w-full opacity-30" />}
+        {guideRecording === null && guideImage.data && (
           // The Next.js optimizer cannot access a browser Blob URL.
           // eslint-disable-next-line @next/next/no-img-element
           <img ref={attachGuideImage} alt="따라 그릴 사인" width={signatureWidth} height={signatureHeight}
             className="pointer-events-none absolute inset-0 h-full w-full opacity-30" />
         )}
         <canvas {...drawing.canvasProps} aria-label="사인 연습 영역" inert={locked}
-          onPointerDown={(event) => { if (!saving.current && !replay) drawing.canvasProps.onPointerDown?.(event); }}
-          onPointerMove={(event) => { if (!saving.current && !replay) drawing.canvasProps.onPointerMove?.(event); }}
-          className={`relative block h-auto w-full touch-none text-black ${replay ? "invisible" : ""}`} />
+          onPointerDown={(event) => { if (!saving.current && !locked) drawing.canvasProps.onPointerDown?.(event); }}
+          onPointerMove={(event) => { if (!saving.current && !locked) drawing.canvasProps.onPointerMove?.(event); }}
+          className={`relative block h-auto w-full touch-none text-black ${playing ? "invisible" : ""}`} />
         {replay && <canvas ref={replayCanvas} width={signatureWidth} height={signatureHeight}
-          aria-label="내 연습 재생" className="absolute inset-0 h-full w-full" />}
+          aria-label="연습 재생" className="pointer-events-none absolute inset-0 h-full w-full" hidden={!replaying} />}
       </div>
-      {guideRecording && <div hidden={replay !== null}>
-        <SignaturePlayback key={selected} recording={guideRecording} target={guideCanvas} label="따라 그릴 사인 재생" />
-      </div>}
-      {replay ? (
-        <>
-          <SignaturePlayback recording={replay} target={replayCanvas} label="내 연습 재생" />
-          <Button type="button" variant="outline" className="justify-self-start" onClick={() => setReplay(null)}>
-            그리기로 돌아가기
-          </Button>
-        </>
-      ) : (
-        <>
-          <Button type="button" variant="outline" className="justify-self-start" disabled={!hasInk || save.isPending}
-            onClick={() => {
-              if (drawing.activePointer.current) return;
-              const recording: SignatureRecording | null = readRecording();
-              if (recording) {
-                setReplay(recording);
-              }
-            }}>내 연습 재생</Button>
-        </>
-      )}
-      <fieldset disabled={saveLocked} className="grid gap-2 text-sm">
-        <label htmlFor="signature-title">제목 (필수)</label>
-        <input id="signature-title" value={title} required maxLength={50}
+      <div role="group" aria-label="연습" className="space-y-2 rounded-xl border border-border p-2.5">
+        <p className="text-sm font-semibold">연습</p>
+        {replay ? (
+          <SignaturePlayback recording={replay} target={replayCanvas} playing={replaying}
+            label="연습" disabled={save.isPending || guidePlaying} onPlayingChange={setReplaying} onClear={clearPractice} />
+        ) : (
+          <div className="flex flex-wrap gap-2">
+            <Button type="button" variant="outline" className="rounded-lg" disabled={!hasInk || locked} onClick={playPractice}>
+              재생
+            </Button>
+            <Button type="button" variant="outline" className="rounded-lg" disabled={!hasInk || locked} onClick={clearPractice}>
+              지우기
+            </Button>
+          </div>
+        )}
+      </div>
+      <div role="group" aria-label="따라 그릴 사인" className="space-y-2 rounded-xl border border-border p-2.5">
+        <div className="flex items-center justify-between gap-2 text-sm">
+          <label htmlFor="practice-signature" className="shrink-0 font-semibold">따라 그릴 사인</label>
+          <select id="practice-signature" value={selected ?? ""} disabled={locked || list.isPending}
+            className="min-w-0 max-w-[65%] rounded-md border border-border bg-background p-2 disabled:cursor-not-allowed disabled:opacity-60"
+            onChange={(event) => selectGuide(event.currentTarget.value ? Number(event.currentTarget.value) : null)}>
+            <option value="">선택 안 함</option>
+            {selected !== null && !list.data?.some(({ id }) => id === selected) &&
+              <option value={selected}>사인 #{selected}</option>}
+            {list.data?.map(({ id, title: signatureTitle, representative: isRepresentative }) => (
+              <option key={id} value={id}>{signatureTitle ?? `사인 #${id}`}{isRepresentative ? " · 대표" : ""}</option>
+            ))}
+          </select>
+        </div>
+        {guideRecording ? (
+          <SignaturePlayback key={selected} recording={guideRecording} target={guideCanvas} playing={guidePlaying}
+            label="따라 그릴 사인" showStill={replaying} disabled={save.isPending}
+            onPlayingChange={setGuideRequested} onClear={() => selectGuide(null)} />
+        ) : (
+          <div className="flex flex-wrap gap-2">
+            <Button type="button" variant="outline" className="rounded-lg" disabled>재생</Button>
+            <Button type="button" variant="outline" className="rounded-lg" disabled={selected === null || locked}
+              onClick={() => selectGuide(null)}>
+              지우기
+            </Button>
+          </div>
+        )}
+      </div>
+      <fieldset disabled={locked} className={`grid gap-2 text-sm ${playing ? "opacity-60" : ""}`}>
+        <div className="flex items-baseline justify-between gap-2">
+          <label htmlFor="signature-title">제목 (선택)</label>
+          <span id="signature-title-count" className="text-xs text-muted-foreground tabular-nums">
+            {title.length}/{signatureTitleMaxLength}
+          </span>
+        </div>
+        <input id="signature-title" value={title} maxLength={signatureTitleMaxLength}
+          aria-describedby="signature-title-count"
           className="rounded-md border border-border bg-background p-2"
           onChange={(event) => setTitle(event.currentTarget.value)} />
-        <label htmlFor="signature-description">설명 (선택)</label>
-        <textarea id="signature-description" value={description} maxLength={255} rows={2}
-          className="rounded-md border border-border bg-background p-2"
+        <div className="flex items-baseline justify-between gap-2">
+          <label htmlFor="signature-description">설명 (선택)</label>
+          <span id="signature-description-count" className="text-xs text-muted-foreground tabular-nums">
+            {description.length}/{signatureDescriptionMaxLength}
+          </span>
+        </div>
+        <textarea id="signature-description" value={description} maxLength={signatureDescriptionMaxLength} rows={2}
+          aria-describedby="signature-description-count"
+          className="resize-none rounded-md border border-border bg-background p-2"
           onChange={(event) => setDescription(event.currentTarget.value)} />
         <label className="flex items-center gap-2"><input type="checkbox" checked={representative}
           onChange={(event) => setRepresentative(event.currentTarget.checked)} />대표 사인으로 등록</label>
@@ -206,8 +246,8 @@ const PracticeEditor = ({ initialId }: Readonly<{ initialId: string | null }>): 
       {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
       {saved && <p role="status" className="text-sm">시그니처를 등록했습니다.</p>}
       <div className="flex flex-wrap justify-end gap-2">
-        <Button type="button" variant="outline" onClick={download} disabled={saveLocked || !hasInk}>PNG로 저장</Button>
-        <Button type="button" onClick={register} disabled={saveLocked || !hasInk || !title.trim()}>{save.isPending ? "등록 중" : "시그니처 등록"}</Button>
+        <Button type="button" variant="outline" onClick={download} disabled={locked || !hasInk}>PNG로 저장</Button>
+        <Button type="button" onClick={register} disabled={locked || !hasInk}>{save.isPending ? "등록 중" : "시그니처 등록"}</Button>
       </div>
     </div>
   );

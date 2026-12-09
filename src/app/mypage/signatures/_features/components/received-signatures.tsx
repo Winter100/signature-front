@@ -9,8 +9,10 @@ import { SignatureGiftCard } from "@/app/_features/components/signature-gift-car
 import { useMemberRequest } from "@/app/_features/hooks/member-request";
 import { signatureHeight, signatureWidth } from "@/app/_features/hooks/use-signature-canvas";
 import { memberQueryKey, useAuthSession } from "@/app/_features/providers/auth-provider";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
+import { Skeleton } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
 import { createGiftCardPng, createSignaturePng, downloadPng } from "../download-signature";
 
@@ -162,8 +164,18 @@ export const ReceivedSignatures = (): ReactElement => {
     }, "사인을 내려받지 못했습니다. 다시 시도해 주세요.");
   };
 
-  if (list.isPending) {
-    return <p role="status" className="text-sm text-muted-foreground">보관 중인 사인을 불러오는 중입니다.</p>;
+  if (list.isPending || (list.isFetching && groups.size === 0 && !list.isError)) {
+    return (
+      <div role="status" aria-label="보관 중인 사인을 불러오는 중입니다."
+        className="divide-y divide-border rounded-xl border border-border">
+        {[1, 2, 3].map((item: number) => (
+          <div key={item} className="flex h-16 items-center gap-3 px-4">
+            <Skeleton className="size-9 shrink-0 rounded-full" />
+            <Skeleton className="h-4 w-28 max-w-full" />
+          </div>
+        ))}
+      </div>
+    );
   }
 
   if (list.isError || !list.data) {
@@ -177,27 +189,35 @@ export const ReceivedSignatures = (): ReactElement => {
 
   if (groups.size === 0) {
     return (
-      <div role="status" className="grid justify-items-center gap-4 rounded-xl border border-dashed border-border p-10 text-center">
-        <Gift aria-hidden="true" className="size-6 text-primary" />
-        <p className="text-sm font-bold">{list.isFetching ? "보관 중인 사인을 불러오는 중입니다." : "보관 중인 사인이 없습니다."}</p>
+      <div role="status" className="grid justify-items-center gap-4 rounded-xl border border-dashed border-border bg-background px-4 py-10 text-center">
+        <span className="grid size-12 place-items-center rounded-full bg-primary/15 text-primary">
+          <Gift aria-hidden="true" className="size-5" />
+        </span>
+        <p className="text-sm font-bold">보관 중인 사인이 없습니다.</p>
       </div>
     );
   }
 
   if (!selected) {
     return (
-      <ul aria-label="사인을 받은 크리에이터" aria-busy={locked} className="flex flex-wrap gap-3">
-        {Array.from(groups, ([key, { creator, signatures }]): ReactElement => (
-          <li key={key} className="min-w-0 max-w-full">
-            <Button type="button" variant="outline" disabled={locked} onClick={() => setSelectedKey(key)}
-              className="h-auto max-w-full justify-start gap-3 px-3 py-2 text-left">
-              <ProfileAvatar key={creator?.profileImage ?? ""} src={creator?.profileImage ?? null} size={36} />
-              <MemberNickname nickname={creator?.nickname ?? unknownCreator} role={creator?.role} truncate className="flex-1 font-semibold" />
-              <span className="shrink-0 text-sm text-muted-foreground">사인 {signatures.length}개</span>
-            </Button>
-          </li>
-        ))}
-      </ul>
+      <div role="region" aria-label="사인을 받은 크리에이터" aria-busy={locked} tabIndex={0}
+        className="max-h-[min(55dvh,36rem)] overflow-y-auto overscroll-contain p-1 focus-visible:-outline-offset-2">
+        <ul className="grid gap-2">
+          {Array.from(groups, ([key, { creator, signatures }]): ReactElement => (
+            <li key={key} className="min-w-0">
+              <Button type="button" variant="outline" disabled={locked} onClick={() => setSelectedKey(key)}
+                className="grid w-full grid-cols-[auto_minmax(0,1fr)_auto_auto] items-center gap-3 rounded-xl border-border bg-background p-3 text-left font-sans whitespace-normal sm:px-4">
+                <ProfileAvatar key={creator?.profileImage ?? ""} src={creator?.profileImage ?? null} size={36} />
+                <MemberNickname nickname={creator?.nickname ?? unknownCreator} role={creator?.role} truncate className="font-bold" />
+                <Badge className="h-auto rounded-full bg-primary/15 px-2.5 py-1 text-xs font-bold text-primary">
+                  사인 {signatures.length}개
+                </Badge>
+                <span aria-hidden="true" className="text-muted-foreground">›</span>
+              </Button>
+            </li>
+          ))}
+        </ul>
+      </div>
     );
   }
 
@@ -230,7 +250,7 @@ export const ReceivedSignatures = (): ReactElement => {
           const status: Feedback | null = feedback?.id === signature.id ? feedback : null;
           return (
             <li key={signature.id} className="min-w-0">
-              <Card className="h-full">
+              <Card className="h-full rounded-xl bg-background">
                 <div className="flex flex-wrap items-center gap-2">
                   <Button type="button" variant="outline" size="sm" disabled={locked || !png}
                     onClick={() => { if (png) download(signature, png, false); }}>사인 이미지만 내려받기</Button>
@@ -246,11 +266,12 @@ export const ReceivedSignatures = (): ReactElement => {
                   senderRole={signature.creator?.role}
                   message={signature.message}
                 >
-                  {png ? <StoredSignatureImage image={png} /> : (
+                  {png ? <StoredSignatureImage image={png} /> : image.isFetching || image.isPaused ? (
+                    <Skeleton label="사인 이미지를 불러오는 중입니다." className="absolute inset-0 rounded-none bg-black/10" />
+                  ) : (
                     <div className="grid justify-items-center gap-2 p-3 text-center text-sm">
                       <p role={image.isError ? "alert" : "status"}>
-                        {image.isFetching || image.isPaused ? "사인 이미지를 불러오는 중입니다."
-                          : image.isError ? "사인 이미지를 불러오지 못했습니다." : "표시할 사인 이미지가 없습니다."}
+                        {image.isError ? "사인 이미지를 불러오지 못했습니다." : "표시할 사인 이미지가 없습니다."}
                       </p>
                       {image.isError && (
                         <Button type="button" size="sm" variant="outline" disabled={locked} onClick={() => void image.refetch()}>

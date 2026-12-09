@@ -21,6 +21,8 @@ type SignatureDetail = Readonly<{
 }>;
 
 export const personalSignaturesPath: string = "/api/v1/me/signatures";
+export const signatureTitleMaxLength: number = 20;
+export const signatureDescriptionMaxLength: number = 100;
 type MemberRequest = ReturnType<typeof useMemberRequest>;
 
 export const loadSignatureBitmap = async (

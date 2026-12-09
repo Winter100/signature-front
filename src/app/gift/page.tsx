@@ -1,8 +1,7 @@
 import type { Metadata } from "next";
+import { notFound } from "next/navigation";
 import { Suspense, type ReactElement } from "react";
-import { GiftForm } from "@/app/gift/_features/components/gift-form";
-import { requestStatuses } from "@/app/mypage/received-requests/_features/data/received-requests";
-import { GiftRequestNotice, GiftRequestSkeleton, ReceivedRequestGift } from "./_features/components/received-request-gift";
+import { GiftRequestSkeleton, ReceivedRequestGift } from "./_features/components/received-request-gift";
 
 export const metadata: Metadata = { title: "사인 선물하기" };
 
@@ -12,18 +11,10 @@ type GiftPageProps = Readonly<{
 
 const GiftContent = async ({ searchParams }: GiftPageProps): Promise<ReactElement> => {
   const { requestId, status } = await searchParams;
-  const fromRequest = requestId !== undefined || status !== undefined;
-  const requestStatus = requestStatuses.find((option) => option === status);
-  const validRequestId = typeof requestId === "string" && /^[1-9][0-9]*$/.test(requestId);
-
-  return (
-    <>
-      {!fromRequest && <GiftForm />}
-      {fromRequest && (validRequestId && requestStatus
-        ? <ReceivedRequestGift requestId={requestId} status={requestStatus} />
-        : <GiftRequestNotice />)}
-    </>
-  );
+  if (typeof requestId !== "string" || !/^[1-9][0-9]*$/.test(requestId) || status !== "PENDING") {
+    notFound();
+  }
+  return <ReceivedRequestGift requestId={requestId} />;
 };
 
 const GiftPage = ({ searchParams }: GiftPageProps): ReactElement => (

@@ -122,11 +122,13 @@ const RequestRow = ({
               닫기
             </Button>
           </DialogClose>
-          <DialogClose asChild>
-            <Button asChild>
-              <Link href={`/gift?requestId=${request.id}&status=${status}`}>사인 선물</Link>
-            </Button>
-          </DialogClose>
+          {status === 'PENDING' && (
+            <DialogClose asChild>
+              <Button asChild>
+                <Link href={`/gift?requestId=${request.id}&status=${status}`}>사인 선물</Link>
+              </Button>
+            </DialogClose>
+          )}
         </div>
       </DialogContent>
     </Dialog>

@@ -6,7 +6,8 @@ import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
 import { MemberNickname } from "@/app/_features/components/member-nickname";
 import { SignatureGiftCard } from "@/app/_features/components/signature-gift-card";
-import { RepresentativeSignatureBadge, SavedSignatureImage } from "@/app/_features/components/saved-signature";
+import { RepresentativeSignatureBadge, SavedSignatureImage, SavedSignatureListSkeleton } from "@/app/_features/components/saved-signature";
+import { Skeleton } from "@/components/ui/skeleton";
 import { Dialog, DialogContent, DialogDescription, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import Image from "next/image";
 import Link from "next/link";
@@ -27,7 +28,7 @@ type GiftPreview = Readonly<{ signature: string; message: string }>;
 type GiftDraft = Readonly<{ canvas: HTMLCanvasElement; message: string | null }>;
 const receivedRequestsPath = "/mypage/received-requests";
 
-export const GiftForm = ({ request }: Readonly<{ request?: ReceivedRequest }>): ReactElement => {
+export const GiftForm = ({ request }: Readonly<{ request: ReceivedRequest }>): ReactElement => {
   const [error, setError] = useState<string>("");
   const [preview, setPreview] = useState<GiftPreview | null>(null);
   const tools = useSignatureTools();
@@ -48,12 +49,12 @@ export const GiftForm = ({ request }: Readonly<{ request?: ReceivedRequest }>): 
     },
     tools.pen,
   );
-  const defaultMessage: string = request?.signInscription ?? "";
-  const recipient: string = request?.nickname?.trim() || request?.fan.nickname || "응원해 주는 팬";
+  const defaultMessage: string = request.signInscription ?? "";
+  const recipient: string = request.nickname?.trim() || request.fan.nickname || "응원해 주는 팬";
   const gift = useMutation({
     retry: false,
     mutationFn: async (draft: GiftDraft): Promise<void> => {
-      if (!request || request.status !== "PENDING") throw new Error("Expected a pending sign request");
+      if (request.status !== "PENDING") throw new Error("Expected a pending sign request");
       const imageKey: string = await uploadSignatureImage(draft.canvas, memberRequest);
       await memberRequest<void>({
         method: "POST",
@@ -62,7 +63,6 @@ export const GiftForm = ({ request }: Readonly<{ request?: ReceivedRequest }>): 
       });
     },
     onSuccess: (): void => {
-      if (!request) return;
       const receivedKey = [...memberQueryKey, "received-sign-requests", request.creator.id] as const;
       void queryClient.invalidateQueries({ queryKey: receivedKey, refetchType: "none" });
       void queryClient.invalidateQueries({ queryKey: activitySummaryQueryKey });
@@ -130,7 +130,7 @@ export const GiftForm = ({ request }: Readonly<{ request?: ReceivedRequest }>): 
 
     const submitter = event.nativeEvent instanceof SubmitEvent ? event.nativeEvent.submitter : null;
     const shouldSend: boolean = submitter instanceof HTMLButtonElement && submitter.value === "send";
-    if (shouldSend && (request?.status !== "PENDING" || alreadyProcessed)) return;
+    if (shouldSend && (request.status !== "PENDING" || alreadyProcessed)) return;
 
     if (!canvas.current || !hasSignatureRef.current) {
       setPreview(null);
@@ -157,60 +157,58 @@ export const GiftForm = ({ request }: Readonly<{ request?: ReceivedRequest }>): 
   };
 
   return (
-    <div aria-busy={locked} className={`grid items-start gap-4 ${request ? "lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]" : "lg:grid-cols-[1.2fr_1fr]"}`}>
-      {request && (
-        <Card asChild className="lg:flex lg:flex-col lg:self-stretch">
-          <section aria-labelledby="gift-request">
-            <h2 id="gift-request" className="flex items-center gap-2 font-display text-lg font-normal">
-              <Inbox aria-hidden="true" className="size-4 text-primary" />
-              받은 요청 내용
-            </h2>
-            <p className="mt-3 rounded-lg bg-primary/10 px-3 py-2 wrap-anywhere text-sm font-semibold text-primary">
-              <MemberNickname nickname={request.fan.nickname} role={request.fan.role} />
-            </p>
-            <dl className="mt-3 flex flex-col gap-2 lg:flex-1">
-              <div className="flex min-w-0 items-stretch overflow-hidden rounded-lg border border-border bg-background">
-                <dt className="flex shrink-0 items-center border-r border-border bg-muted px-3 py-1.5 text-xs font-semibold whitespace-nowrap text-muted-foreground">
-                  받는 분 이름
-                </dt>
-                <dd className="min-w-0 flex-1 truncate px-3 py-1.5 text-sm" title={request.nickname?.trim()}>
-                  {request.nickname?.trim()}
-                </dd>
-              </div>
-              <div className="overflow-hidden rounded-lg border border-border bg-background">
-                <dt className="border-b border-border bg-muted px-3 py-1.5 text-xs font-semibold text-muted-foreground">
-                  사인에 넣을 문구
-                </dt>
-                <dd className="min-h-8 max-h-16 overflow-y-auto px-3 py-1.5 wrap-anywhere whitespace-pre-wrap text-sm">
-                  {request.signInscription?.trim() ? request.signInscription : null}
-                </dd>
-              </div>
-              <div className="flex flex-1 flex-col overflow-hidden rounded-lg border border-border bg-background">
-                <dt id="gift-fan-message" className="border-b border-border bg-muted px-3 py-1.5 text-xs font-semibold text-muted-foreground">
-                  팬이 보낸 메시지
-                </dt>
-                <dd className="relative min-h-24 flex-1">
-                  <div
-                    role="region"
-                    aria-labelledby="gift-fan-message"
-                    tabIndex={request.messageToCreator?.trim() ? 0 : undefined}
-                    className="absolute inset-0 overflow-y-auto overscroll-contain px-3 py-2 wrap-anywhere whitespace-pre-wrap text-sm focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
-                  >
-                    {request.messageToCreator?.trim() ? request.messageToCreator : null}
-                  </div>
-                </dd>
-              </div>
-            </dl>
-          </section>
-        </Card>
-      )}
-      <Card asChild className={request ? undefined : "lg:col-start-2 lg:row-span-2 lg:row-start-1"}>
+    <div aria-busy={locked} className="grid items-start gap-4 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+      <Card asChild className="lg:flex lg:flex-col lg:self-stretch">
+        <section aria-labelledby="gift-request">
+          <h2 id="gift-request" className="flex items-center gap-2 font-display text-lg font-normal">
+            <Inbox aria-hidden="true" className="size-4 text-primary" />
+            받은 요청 내용
+          </h2>
+          <p className="mt-3 rounded-lg bg-primary/10 px-3 py-2 wrap-anywhere text-sm font-semibold text-primary">
+            <MemberNickname nickname={request.fan.nickname} role={request.fan.role} />
+          </p>
+          <dl className="mt-3 flex flex-col gap-2 lg:flex-1">
+            <div className="flex min-w-0 items-stretch overflow-hidden rounded-lg border border-border bg-background">
+              <dt className="flex shrink-0 items-center border-r border-border bg-muted px-3 py-1.5 text-xs font-semibold whitespace-nowrap text-muted-foreground">
+                받는 분 이름
+              </dt>
+              <dd className="min-w-0 flex-1 truncate px-3 py-1.5 text-sm" title={request.nickname?.trim()}>
+                {request.nickname?.trim()}
+              </dd>
+            </div>
+            <div className="overflow-hidden rounded-lg border border-border bg-background">
+              <dt className="border-b border-border bg-muted px-3 py-1.5 text-xs font-semibold text-muted-foreground">
+                사인에 넣을 문구
+              </dt>
+              <dd className="min-h-8 max-h-16 overflow-y-auto px-3 py-1.5 wrap-anywhere whitespace-pre-wrap text-sm">
+                {request.signInscription?.trim() ? request.signInscription : null}
+              </dd>
+            </div>
+            <div className="flex flex-1 flex-col overflow-hidden rounded-lg border border-border bg-background">
+              <dt id="gift-fan-message" className="border-b border-border bg-muted px-3 py-1.5 text-xs font-semibold text-muted-foreground">
+                팬이 보낸 메시지
+              </dt>
+              <dd className="relative min-h-24 flex-1">
+                <div
+                  role="region"
+                  aria-labelledby="gift-fan-message"
+                  tabIndex={request.messageToCreator?.trim() ? 0 : undefined}
+                  className="absolute inset-0 overflow-y-auto overscroll-contain px-3 py-2 wrap-anywhere whitespace-pre-wrap text-sm focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
+                >
+                  {request.messageToCreator?.trim() ? request.messageToCreator : null}
+                </div>
+              </dd>
+            </div>
+          </dl>
+        </section>
+      </Card>
+      <Card asChild>
         <section aria-labelledby="gift-preview">
           <h2 id="gift-preview" className="flex items-center gap-2 font-display text-lg font-normal">
             <Gift aria-hidden="true" className="size-4 text-primary" />
             선물 카드
           </h2>
-          <SignatureGiftCard recipient={recipient} sender={request?.creator.nickname} senderRole={request?.creator.role} message={preview?.message} compactMessage>
+          <SignatureGiftCard recipient={recipient} sender={request.creator.nickname} senderRole={request.creator.role} message={preview?.message} compactMessage>
               {preview ? (
                 <Image
                   src={preview.signature}
@@ -228,7 +226,7 @@ export const GiftForm = ({ request }: Readonly<{ request?: ReceivedRequest }>): 
           </SignatureGiftCard>
         </section>
       </Card>
-      <Card asChild className={request ? "lg:col-span-2" : "lg:col-start-1 lg:row-start-1"}>
+      <Card asChild className="lg:col-span-2">
         <section aria-labelledby="gift-drawing">
           <h2 id="gift-drawing" className="flex items-center gap-2 font-display text-lg font-normal">
             <PencilLine aria-hidden="true" className="size-4 text-primary" />
@@ -250,10 +248,10 @@ export const GiftForm = ({ request }: Readonly<{ request?: ReceivedRequest }>): 
                 <DialogTitle className="pr-8">사인 선택 불러오기</DialogTitle>
                 <DialogDescription>선물 캔버스에 넣을 사인을 선택해 주세요.</DialogDescription>
                 {!session && <p>로그인 후 저장한 사인을 불러올 수 있습니다.</p>}
-                {session && personalSignatures.isPending && <p role="status">사인을 불러오는 중입니다.</p>}
+                {session && personalSignatures.isPending && <SavedSignatureListSkeleton label="사인을 불러오는 중입니다." />}
                 {session && personalSignatures.isError && <p role="alert">저장한 사인 목록을 불러오지 못했습니다.</p>}
                 {session && personalSignatures.data?.length === 0 && <p>등록된 사인이 없습니다.</p>}
-                {samplePending && <p role="status">선택한 사인을 불러오는 중입니다.</p>}
+                {samplePending && <Skeleton label="선택한 사인을 불러오는 중입니다." className="h-4 w-40 max-w-full" />}
                 {error && <p role="alert" className="text-destructive">{error}</p>}
                 {session && Boolean(personalSignatures.data?.length) && (
                   <ul className="grid gap-3 sm:grid-cols-2">
@@ -294,7 +292,7 @@ export const GiftForm = ({ request }: Readonly<{ request?: ReceivedRequest }>): 
           {error && !sampleOpen && <p id="drawing-error" role="alert" className="mt-2 text-sm text-destructive">{error}</p>}
         </section>
       </Card>
-      <Card asChild className={request ? "lg:col-span-2" : "lg:col-start-1 lg:row-start-2"}>
+      <Card asChild className="lg:col-span-2">
         <form onSubmit={handleSubmit}>
           <Label htmlFor="gift-message" className="mb-3 flex items-center gap-2">
             <MessageSquare aria-hidden="true" className="size-4 text-primary" />
@@ -305,10 +303,10 @@ export const GiftForm = ({ request }: Readonly<{ request?: ReceivedRequest }>): 
             id="gift-message"
             name="message"
             rows={3}
-            maxLength={request ? 255 : 200}
+            maxLength={255}
             defaultValue={defaultMessage}
             disabled={locked}
-            className={request ? "h-28 resize-none overflow-y-auto" : undefined}
+            className="h-28 resize-none overflow-y-auto"
             placeholder="팬에게 전하고 싶은 말을 적어 보세요."
           />
           <div className="mt-4 grid grid-cols-2 gap-2 border-t border-border pt-3 sm:flex sm:justify-end">
@@ -316,7 +314,7 @@ export const GiftForm = ({ request }: Readonly<{ request?: ReceivedRequest }>): 
               카드 미리보기
             </Button>
             <Button type="submit" value="send" size="lg" className="rounded-lg px-4 text-sm"
-              disabled={locked || !hasSignature || request?.status !== "PENDING" || alreadyProcessed}>
+              disabled={locked || !hasSignature || request.status !== "PENDING" || alreadyProcessed}>
               {locked ? "선물 보내는 중…" : "선물하기"}
             </Button>
           </div>

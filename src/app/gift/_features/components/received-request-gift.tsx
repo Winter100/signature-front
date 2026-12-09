@@ -3,13 +3,12 @@
 import Link from "next/link";
 import type { ReactElement } from "react";
 import { AuthRoute } from "@/app/_features/components/auth-route";
-import type { RequestStatus } from "@/app/mypage/received-requests/_features/data/received-requests";
 import { useReceivedRequests } from "@/app/mypage/received-requests/_features/data/use-received-requests";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { GiftForm } from "./gift-form";
 
-type ReceivedRequestGiftProps = Readonly<{ requestId: string; status: RequestStatus }>;
+type ReceivedRequestGiftProps = Readonly<{ requestId: string }>;
 
 export const GiftRequestSkeleton = (): ReactElement => (
   <div role="status" className="grid gap-4 lg:grid-cols-[1fr_1.2fr]">
@@ -19,7 +18,7 @@ export const GiftRequestSkeleton = (): ReactElement => (
   </div>
 );
 
-export const GiftRequestNotice = ({
+const GiftRequestNotice = ({
   retry,
 }: Readonly<{ retry?: () => void }>): ReactElement => (
   <Card className="grid justify-items-start gap-3">
@@ -35,12 +34,12 @@ export const GiftRequestNotice = ({
   </Card>
 );
 
-const GiftRequest = ({ requestId, status }: ReceivedRequestGiftProps): ReactElement => {
-  const query = useReceivedRequests(status);
+const GiftRequest = ({ requestId }: ReceivedRequestGiftProps): ReactElement => {
+  const query = useReceivedRequests("PENDING");
   if (query.isPending) return <GiftRequestSkeleton />;
   if (query.isLoadingError) return <GiftRequestNotice retry={() => void query.refetch()} />;
 
-  const request = query.data?.find(({ id }) => String(id) === requestId);
+  const request = query.data?.find(({ id, status }) => String(id) === requestId && status === "PENDING");
   return request ? <GiftForm key={request.id} request={request} /> : <GiftRequestNotice />;
 };
 

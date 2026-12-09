@@ -12,13 +12,17 @@ const formatTime = (ms: number): string => {
 };
 
 export const SignaturePlayback = ({
-  recording, target, label,
+  recording, target, label, playing, showStill = false, disabled = false, onPlayingChange, onClear,
 }: Readonly<{
   recording: SignatureRecording;
   target: RefObject<HTMLCanvasElement | null>;
   label: string;
+  playing: boolean;
+  showStill?: boolean;
+  disabled?: boolean;
+  onPlayingChange: (playing: boolean) => void;
+  onClear: () => void;
 }>): ReactElement => {
-  const [playing, setPlaying] = useState<boolean>(true);
   const [rate, setRate] = useState<number>(1);
   const [time, setTime] = useState<number>(0);
   const position = useRef<number>(0);
@@ -29,11 +33,11 @@ export const SignaturePlayback = ({
     const context: CanvasRenderingContext2D | null | undefined = target.current?.getContext("2d");
     if (!context) return;
     render.current = createRecordingRenderer(context, recording);
-    render.current(position.current);
-  }, [recording, target]);
+    render.current(showStill ? duration : position.current);
+  }, [duration, recording, showStill, target]);
 
   useEffect(() => {
-    if (!playing) return;
+    if (!playing || showStill || disabled) return;
     const start: number = performance.now();
     const offset: number = position.current;
     let frame: number;
@@ -43,11 +47,11 @@ export const SignaturePlayback = ({
       render.current?.(next);
       setTime(next);
       if (next < duration) frame = requestAnimationFrame(advance);
-      else setPlaying(false);
+      else onPlayingChange(false);
     };
     frame = requestAnimationFrame(advance);
     return () => cancelAnimationFrame(frame);
-  }, [duration, playing, rate, recording, target]);
+  }, [disabled, duration, onPlayingChange, playing, rate, recording, showStill]);
 
   const seek = (next: number): void => {
     position.current = next;
@@ -56,23 +60,27 @@ export const SignaturePlayback = ({
   };
 
   return (
-    <div role="group" aria-label={label} className="flex flex-wrap items-center gap-2 rounded-xl border border-border p-2.5">
-      <Button type="button" size="sm" variant="outline" onClick={() => {
+    <fieldset disabled={showStill || disabled}
+      className="flex min-w-0 flex-wrap items-center gap-2 disabled:opacity-60">
+      <Button type="button" variant="outline" className="rounded-lg" onClick={() => {
         if (playing) {
-          setPlaying(false);
+          onPlayingChange(false);
           return;
         }
         if (position.current >= duration) seek(0);
-        setPlaying(true);
-      }}>{playing ? "일시정지" : time >= duration ? "다시 재생" : "재생"}</Button>
+        onPlayingChange(true);
+      }}>{playing ? "정지" : "재생"}</Button>
+      <Button type="button" variant="outline" className="rounded-lg" disabled={playing} onClick={onClear}>지우기</Button>
       <input type="range" aria-label={`${label} 위치`} min={0} max={duration || 1} step={1}
-        value={duration === 0 && !playing ? 1 : Math.floor(time)} disabled={duration === 0} className="min-w-24 flex-1 accent-primary"
-        onChange={(event) => { setPlaying(false); seek(event.currentTarget.valueAsNumber); }} />
+        value={duration === 0 && !playing ? 1 : Math.floor(time)} disabled={playing || duration === 0}
+        className="min-w-24 flex-1 accent-primary disabled:opacity-60"
+        onChange={(event) => seek(event.currentTarget.valueAsNumber)} />
       <output className="whitespace-nowrap text-sm tabular-nums">{formatTime(time)} / {formatTime(duration)}</output>
-      <select aria-label={`${label} 배속`} value={rate} className="rounded-md border border-border bg-background p-1 text-sm"
+      <select aria-label={`${label} 배속`} value={rate} disabled={playing}
+        className="rounded-md border border-border bg-background p-1 text-sm disabled:opacity-60"
         onChange={(event) => setRate(Number(event.currentTarget.value))}>
         {rates.map((speed) => <option key={speed} value={speed}>{speed}×</option>)}
       </select>
-    </div>
+    </fieldset>
   );
 };

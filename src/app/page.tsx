@@ -1,5 +1,6 @@
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
+import { Send } from "lucide-react";
 import Link from "next/link";
 import type { ReactElement } from "react";
 
@@ -17,8 +18,7 @@ const Home = (): ReactElement => (
             좋아하는 크리에이터에게 사인을 부탁할 수도 있어요.
           </p>
           <div className="flex flex-wrap gap-2.5">
-            <Button asChild><Link href="/gift">사인 선물하기 <span aria-hidden="true">↗</span></Link></Button>
-            <Button asChild variant="outline"><Link href="/request">사인 요청하기 <span aria-hidden="true">↗</span></Link></Button>
+            <Button asChild variant="outline"><Link href="/request">사인 요청하기 <Send aria-hidden="true" /></Link></Button>
           </div>
         </div>
         <figure aria-label="가상의 손글씨가 담긴 사인 카드 샘플" className="relative isolate grid min-h-[clamp(15rem,61vw,24.375rem)] place-items-center overflow-hidden rounded-[28px] border border-[#454052] bg-[linear-gradient(#ffffff12_1px,transparent_1px),linear-gradient(90deg,#ffffff12_1px,transparent_1px),radial-gradient(ellipse_at_60%_55%,#4a3671,#1d192a_72%)] bg-size-[26px_26px,26px_26px,auto]">
@@ -26,13 +26,13 @@ const Home = (): ReactElement => (
           <div aria-hidden="true" className="z-10 grid min-h-[62%] w-[74%] -translate-x-[4%] -translate-y-[5%] -rotate-8 grid-rows-[auto_1fr_auto] rounded-[18px] border border-primary/45 bg-linear-[145deg,#333047,#191824_70%] p-[clamp(0.75rem,2.5vw,1.75rem)] text-foreground shadow-xl shadow-black/50">
             <div className="flex justify-between gap-2 text-xs sm:text-sm"><span>To. 언제나 응원해 주는 팬에게</span><span>✦</span></div>
             <div className="place-self-center font-signature text-[clamp(3rem,7vw,6.25rem)] leading-tight font-bold tracking-[-0.09em] text-primary italic text-shadow-[0_0_24px] text-shadow-primary/40">Luna</div>
-            <div className="flex justify-between gap-2 border-t border-border pt-2 text-xs sm:text-sm"><span>마음을 담아</span><span className="tracking-widest text-primary">SAMPLE</span></div>
+            <div className="border-t border-border pt-2 text-xs sm:text-sm">마음을 담아</div>
           </div>
         </figure>
       </div>
     </section>
     <section aria-labelledby="guide-title" className="mx-auto w-[calc(100%-2rem)] max-w-290 py-10 md:py-14">
-      <h2 id="guide-title" className="mb-6 text-2xl font-display font-normal tracking-tight md:text-3xl">사인 한 장을 주고받는 방법</h2>
+      <h2 id="guide-title" className="mb-6 text-2xl font-display font-normal tracking-tight md:text-3xl">사인레터를 즐기는 네 가지 방법</h2>
       <div className="grid gap-4 sm:grid-cols-2">
         <Card asChild className="p-6">
           <article>
@@ -46,6 +46,20 @@ const Home = (): ReactElement => (
             <p className="text-sm font-bold text-primary">팬이라면</p>
             <h3 className="my-2 text-xl font-display font-normal break-keep">좋아하는 사람에게 사인을 부탁하세요</h3>
             <p className="leading-relaxed break-keep text-muted-foreground">사인을 받고 싶은 사람을 정하고, 전하고 싶은 응원을 적어 부탁해 보세요.</p>
+          </article>
+        </Card>
+        <Card asChild className="p-6">
+          <article>
+            <p className="text-sm font-bold text-primary">사인을 연습하고 싶다면</p>
+            <h3 className="my-2 text-xl font-display font-normal break-keep">나만의 사인을 만들어 보세요</h3>
+            <p className="leading-relaxed break-keep text-muted-foreground">마이페이지의 사인 연습에서 직접 그린 획을 재생하고, 마음에 드는 사인을 저장할 수 있어요.</p>
+          </article>
+        </Card>
+        <Card asChild className="p-6">
+          <article>
+            <p className="text-sm font-bold text-primary">받은 사인을 간직하고 싶다면</p>
+            <h3 className="my-2 text-xl font-display font-normal break-keep">선물 받은 사인을 다시 만나 보세요</h3>
+            <p className="leading-relaxed break-keep text-muted-foreground">마이페이지에서 받은 사인을 찾아보고, 사인 이미지나 선물 카드를 내려받을 수 있어요.</p>
           </article>
         </Card>
       </div>
