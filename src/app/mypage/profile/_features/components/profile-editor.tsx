@@ -12,24 +12,19 @@ import { MemberNickname } from '@/app/_features/components/member-nickname';
 import { ProfileAvatar } from '@/app/_features/components/profile-avatar';
 import { useMemberRequest } from '@/app/_features/hooks/member-request';
 import {
+  activitySummaryQueryKey,
   memberQueryKey,
   useAuthSession,
   type SimpleMember,
 } from '@/app/_features/providers/auth-provider';
+import { uploadImage } from '@/app/_features/upload-image';
 import { creatorDirectoryKey } from '@/app/request/_features/creator-directory';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 
-type IssuedUpload = Readonly<{
-  key: string;
-  uploadUrl: string;
-  headers: Record<string, string>;
-  expiresAt: string;
-}>;
-
-type ProfileDraft = Readonly<{ nickname: string; image: File | null }>;
+type ProfileDraft = Readonly<{ nickname?: string; image: File | null }>;
 
 const imageTypes: readonly string[] = ['image/png', 'image/jpeg'];
 const maxImageBytes: number = 5 * 1024 * 1024;
@@ -46,6 +41,9 @@ export const ProfileEditor = ({
   const [image, setImage] = useState<File | null>(null);
   const [preview, setPreview] = useState<string | null>(null);
   const [imageError, setImageError] = useState<string | null>(null);
+  const imageInput = useRef<HTMLInputElement>(null);
+  const submitting = useRef<boolean>(false);
+  const canEditNickname: boolean = member.role !== 'CREATOR';
   const verified = useRef<Readonly<{
     file: File;
     key: string;
@@ -67,60 +65,18 @@ export const ProfileEditor = ({
         ) {
           profileImageKey = previous.key;
         } else {
-          let uploadStage: 'issue' | 'transfer' | 'complete' = 'issue';
-          let transferStatus: number | undefined;
           try {
-            const { data } = await memberRequest<IssuedUpload>({
-              method: 'POST',
-              url: '/api/v1/storage/uploads',
-              data: {
-                purpose: 'PROFILE',
-                contentType: draft.image.type,
-                contentLength: draft.image.size,
-              },
-            });
-            uploadStage = 'transfer';
-            const upload: Response = await fetch(data.uploadUrl, {
-              method: 'PUT',
-              headers: data.headers,
-              body: draft.image,
-              credentials: 'omit',
-              signal: AbortSignal.timeout(60_000),
-            });
-            transferStatus = upload.status;
-            if (!upload.ok) throw new Error('R2 upload failed');
-
-            uploadStage = 'complete';
-            await memberRequest<{ key: string }>({
-              method: 'POST',
-              url: `/api/v1/storage/uploads/${data.key}/complete`,
-            });
-            verified.current = {
-              file: draft.image,
-              key: data.key,
-              expiresAt: data.expiresAt,
-            };
-            profileImageKey = data.key;
+            const upload = await uploadImage(draft.image, 'PROFILE', memberRequest);
+            verified.current = { file: draft.image, ...upload };
+            profileImageKey = upload.key;
           } catch (error: unknown) {
-            if (isAxiosError(error) && error.response?.status === 404) {
-              throw new Error(
-                uploadStage === 'issue'
-                  ? '서버에서 이미지 업로드 API를 찾을 수 없습니다. 백엔드 버전과 R2 설정을 확인해 주세요.'
-                  : '서버에서 이미지 업로드 완료 요청을 처리할 수 없습니다. 다시 시도해 주세요.',
-              );
+            if (isAxiosError(error)) {
+              const status: number | undefined = error.response?.status;
+              if (status === 404 || status === 503) {
+                throw new Error('서버에서 이미지 업로드를 처리할 수 없습니다. 잠시 후 다시 시도해 주세요.', { cause: error });
+              }
             }
-            if (uploadStage === 'transfer') {
-              const status: string = transferStatus
-                ? ` (HTTP ${transferStatus})`
-                : '';
-              throw new Error(
-                `이미지 저장소에 파일을 전송하지 못했습니다${status}.`,
-                { cause: error },
-              );
-            }
-            throw new Error(
-              '프로필 이미지를 업로드하지 못했습니다. 다시 시도해 주세요.',
-            );
+            throw new Error('프로필 이미지를 업로드하지 못했습니다. 다시 시도해 주세요.', { cause: error });
           }
         }
       }
@@ -129,7 +85,7 @@ export const ProfileEditor = ({
         const { data, session } = await memberRequest<SimpleMember>({
           method: 'PUT',
           url: '/api/v1/member/profile',
-          data: { nickname: draft.nickname, profileImageKey },
+          data: { nickname: draft.nickname ?? member.nickname, profileImageKey },
         });
         updateMember(session, data);
         void queryClient.invalidateQueries({
@@ -141,6 +97,9 @@ export const ProfileEditor = ({
       } catch (error: unknown) {
         if (isAxiosError<{ detail?: string }>(error)) {
           const status: number | undefined = error.response?.status;
+          if (status === 403 && draft.nickname !== undefined) {
+            throw new Error('닉네임을 변경할 수 없습니다. 새로고침 후 다시 시도해 주세요.');
+          }
           if (status === 409) {
             const detail: string | undefined = error.response?.data?.detail;
             throw new Error(
@@ -159,8 +118,12 @@ export const ProfileEditor = ({
       }
     },
     onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: activitySummaryQueryKey });
       clearImage();
       setEditing(false);
+    },
+    onSettled: (): void => {
+      submitting.current = false;
     },
   });
 
@@ -190,22 +153,27 @@ export const ProfileEditor = ({
   };
 
   const canSave: boolean =
-    Boolean(nickname.trim()) &&
     !imageError &&
-    (nickname.trim() !== member.nickname || image !== null) &&
+    (canEditNickname
+      ? Boolean(nickname.trim()) && (nickname.trim() !== member.nickname || image !== null)
+      : image !== null) &&
     !save.isPending;
 
   const submit = (event: FormEvent<HTMLFormElement>): void => {
     event.preventDefault();
-    if (canSave) save.mutate({ nickname: nickname.trim(), image });
+    if (!canSave || submitting.current) return;
+    submitting.current = true;
+    save.mutate({ ...(canEditNickname ? { nickname: nickname.trim() } : {}), image });
   };
 
   return (
     <Card className='gap-4'>
-      <div className='flex items-center gap-3'>
-        <ProfileAvatar src={preview ?? member.profileImage} size={64} />
-        <p className='min-w-0 wrap-anywhere font-bold'><MemberNickname nickname={member.nickname} role={member.role} /></p>
-        {!editing && (
+      {!editing && (
+        <div className='flex items-center gap-3'>
+          <ProfileAvatar src={member.profileImage} size={64} />
+          <p className='min-w-0 wrap-anywhere font-bold'>
+            <MemberNickname nickname={member.nickname} role={member.role} />
+          </p>
           <Button
             type='button'
             variant='outline'
@@ -218,47 +186,64 @@ export const ProfileEditor = ({
           >
             프로필 수정
           </Button>
-        )}
-      </div>
+        </div>
+      )}
       {editing && (
-        <form onSubmit={submit} aria-label='프로필 수정' className='space-y-4'>
-          <div className='space-y-2'>
-            <Label htmlFor='profile-image'>프로필 이미지</Label>
-            <Input
-              id='profile-image'
-              type='file'
-              accept={imageTypes.join(',')}
-              aria-invalid={Boolean(imageError)}
-              aria-describedby='profile-image-hint'
-              disabled={save.isPending}
-              onChange={selectImage}
-            />
-            <p
-              id='profile-image-hint'
-              className='text-xs text-muted-foreground'
-            >
-              PNG 또는 JPEG · 최대 5 MiB
-            </p>
-            {imageError && (
-              <p role='alert' className='text-sm text-destructive'>
-                {imageError}
+        <form onSubmit={submit} aria-label='프로필 수정' aria-busy={save.isPending} className='space-y-4'>
+          <div className='flex flex-wrap items-center gap-4'>
+            <ProfileAvatar src={preview ?? member.profileImage} size={64} />
+            <div className='min-w-0 space-y-2'>
+              <p className='text-sm font-medium'>프로필 이미지</p>
+              <Button
+                type='button'
+                variant='outline'
+                size='sm'
+                aria-describedby='profile-image-hint'
+                disabled={save.isPending}
+                onClick={() => imageInput.current?.click()}
+              >
+                이미지 변경
+              </Button>
+              <input
+                ref={imageInput}
+                hidden
+                type='file'
+                accept={imageTypes.join(',')}
+                disabled={save.isPending}
+                onChange={selectImage}
+              />
+              <p id='profile-image-hint' className='text-xs text-muted-foreground'>
+                PNG 또는 JPEG · 최대 5 MiB
               </p>
-            )}
+              {imageError && (
+                <p role='alert' className='text-sm text-destructive'>
+                  {imageError}
+                </p>
+              )}
+            </div>
           </div>
-          <div className='space-y-2'>
-            <Label htmlFor='profile-nickname'>닉네임</Label>
-            <Input
-              id='profile-nickname'
-              value={nickname}
-              required
-              maxLength={maxNicknameLength}
-              disabled={save.isPending}
-              onChange={(event: ChangeEvent<HTMLInputElement>): void => {
-                save.reset();
-                setNickname(event.currentTarget.value);
-              }}
-            />
-          </div>
+          {canEditNickname ? (
+            <div className='space-y-2'>
+              <Label htmlFor='profile-nickname'>닉네임</Label>
+              <Input
+                id='profile-nickname'
+                value={nickname}
+                required
+                maxLength={maxNicknameLength}
+                disabled={save.isPending}
+                onChange={(event: ChangeEvent<HTMLInputElement>): void => {
+                  save.reset();
+                  setNickname(event.currentTarget.value);
+                }}
+              />
+            </div>
+          ) : (
+            <div className='space-y-1'>
+              <p className='text-sm font-medium'>닉네임</p>
+              <MemberNickname nickname={member.nickname} role={member.role} />
+              <p className='text-xs text-muted-foreground'>승인된 크리에이터 닉네임은 변경할 수 없습니다.</p>
+            </div>
+          )}
           {save.isError && (
             <p role='alert' className='text-sm text-destructive'>
               {save.error.message}

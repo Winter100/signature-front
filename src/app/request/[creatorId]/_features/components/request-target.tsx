@@ -2,6 +2,7 @@
 
 import { useQuery } from "@tanstack/react-query";
 import { Check } from "lucide-react";
+import Link from "next/link";
 import { useEffect, type ReactElement } from "react";
 import { AuthRoute } from "@/app/_features/components/auth-route";
 import { useMemberRequest } from "@/app/_features/hooks/member-request";
@@ -117,9 +118,19 @@ const CreatorRequest = ({ creatorId }: RequestTargetProps): ReactElement => {
   return <RequestForm key={creator.id} creator={creator} onSubmitted={async () => { await refetch(); }} />;
 };
 
-export const RequestTarget = ({ creatorId }: RequestTargetProps): ReactElement => (
-  <AuthRoute access="member" loginDestination={`/login?next=${encodeURIComponent(`/request/${creatorId}`)}`}
-    pending={<RequestSkeleton />}>
-    <CreatorRequest creatorId={creatorId} />
-  </AuthRoute>
-);
+export const RequestTarget = ({ creatorId }: RequestTargetProps): ReactElement => {
+  const { session } = useAuthSession();
+  const ownRequest: boolean = Boolean(session && String(session.simpleMember.id) === creatorId);
+
+  return (
+    <AuthRoute access="member" loginDestination={`/login?next=${encodeURIComponent(`/request/${creatorId}`)}`}
+      pending={<RequestSkeleton />}>
+      {ownRequest ? (
+        <Card className="grid justify-items-center gap-3 text-center">
+          <p role="status" className="text-sm">자신에게는 사인을 요청할 수 없습니다.</p>
+          <Button asChild variant="outline" size="sm"><Link href="/request">사인 요청 목록</Link></Button>
+        </Card>
+      ) : <CreatorRequest creatorId={creatorId} />}
+    </AuthRoute>
+  );
+};

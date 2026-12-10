@@ -4,9 +4,10 @@ import { Skeleton } from '@/components/ui/skeleton';
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { isAxiosError } from 'axios';
-import { ArrowDown, ArrowUp, Inbox, Plus } from 'lucide-react';
-import { useState, type FormEvent, type ReactElement } from 'react';
+import { ArrowDown, ArrowUp, ImageIcon, Inbox, Plus, Upload } from 'lucide-react';
+import { useEffect, useRef, useState, type ChangeEvent, type FormEvent, type ReactElement } from 'react';
 import { useMemberRequest } from '@/app/_features/hooks/member-request';
+import { uploadImage } from '@/app/_features/upload-image';
 import {
   memberQueryKey,
   useAuthSession,
@@ -16,6 +17,7 @@ import {
   creatorPlatformsQuery,
   type CreatorPlatform,
 } from '@/app/request/_features/creator-directory';
+import { PlatformMark } from '@/app/request/_features/components/platform-mark';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
@@ -24,20 +26,23 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
 
 const platformApi = '/api/v1/admin/platforms';
+const markTypes: readonly string[] = ['image/png', 'image/jpeg'];
+const maxMarkBytes: number = 512 * 1024;
 type OrderDraft = Readonly<{
   expected: readonly number[];
   ids: readonly number[];
 }>;
 type Editor =
   | Readonly<{ action: 'add' }>
-  | Readonly<{ action: 'rename' | 'delete'; platform: CreatorPlatform }>;
+  | Readonly<{ action: 'rename' | 'delete' | 'mark' | 'remove-mark'; platform: CreatorPlatform }>;
 type Change =
   | Readonly<{ action: 'add'; value: string }>
   | Readonly<{ action: 'rename'; id: number; value: string }>
   | Readonly<{ action: 'delete'; id: number }>
+  | Readonly<{ action: 'mark'; id: number; file: File }>
+  | Readonly<{ action: 'remove-mark'; id: number }>
   | Readonly<{ action: 'order'; draft: OrderDraft }>;
 
 export const AdminPlatforms = (): ReactElement => {
@@ -54,6 +59,19 @@ export const AdminPlatforms = (): ReactElement => {
   const [value, setValue] = useState<string>('');
   const [feedback, setFeedback] = useState<string>('');
   const [error, setError] = useState<string>('');
+  const [mark, setMark] = useState<Readonly<{ file: File; preview: string }> | null>(null);
+  const logoInput = useRef<HTMLInputElement>(null);
+  const uploadedMark = useRef<Readonly<{ file: File; key: string; expiresAt: string }> | null>(null);
+  useEffect(() => {
+    if (mark) return () => URL.revokeObjectURL(mark.preview);
+  }, [mark]);
+
+  const closeEditor = (): void => {
+    setEditor(null);
+    setMark(null);
+    uploadedMark.current = null;
+  };
+
   const catalog = useQuery({
     queryKey,
     enabled: session?.simpleMember.role === 'ADMIN',
@@ -94,6 +112,22 @@ export const AdminPlatforms = (): ReactElement => {
             url: `${platformApi}/${change.id}`,
           });
           break;
+        case 'mark': {
+          const previous = uploadedMark.current;
+          const upload = previous?.file === change.file && Date.parse(previous.expiresAt) > Date.now()
+            ? previous
+            : await uploadImage(change.file, 'PLATFORM_MARK', memberRequest);
+          uploadedMark.current = { ...upload, file: change.file };
+          await memberRequest({
+            method: 'PUT',
+            url: `${platformApi}/${change.id}/image`,
+            data: { imageKey: upload.key },
+          });
+          break;
+        }
+        case 'remove-mark':
+          await memberRequest({ method: 'DELETE', url: `${platformApi}/${change.id}/image` });
+          break;
         case 'order':
           await memberRequest({
             method: 'PUT',
@@ -118,13 +152,15 @@ export const AdminPlatforms = (): ReactElement => {
           queryKey: [...memberQueryKey, 'creator-platforms'],
         }),
       ]);
-      setEditor(null);
+      closeEditor();
       setDraft(null);
       setFeedback(
         {
           add: '플랫폼을 추가했습니다.',
           rename: '플랫폼 이름을 수정했습니다.',
           delete: '플랫폼과 크리에이터의 등록 내역을 제거했습니다.',
+          mark: '플랫폼 로고를 저장했습니다.',
+          'remove-mark': '플랫폼 로고를 삭제했습니다.',
           order: '플랫폼 순서를 저장했습니다.',
         }[change.action],
       );
@@ -133,6 +169,9 @@ export const AdminPlatforms = (): ReactElement => {
       const status: number | undefined = isAxiosError(failure)
         ? failure.response?.status
         : undefined;
+      if (change.action === 'mark' && (status === 404 || status === 410)) {
+        uploadedMark.current = null;
+      }
       if (status === 409 && change.action === 'order') {
         setDraft(null);
         await catalog.refetch();
@@ -166,18 +205,33 @@ export const AdminPlatforms = (): ReactElement => {
     draft && ids.some((id, position) => id !== draft.expected[position]),
   );
   const busy: boolean = catalog.isFetching || mutation.isPending;
-  const actionLabel: string =
-    editor?.action === 'delete'
-      ? '삭제'
-      : editor?.action === 'rename'
-        ? '수정'
-        : '추가';
+  const actionLabel: string = editor?.action === 'mark' ? '저장'
+    : editor?.action === 'delete' || editor?.action === 'remove-mark' ? '삭제'
+      : editor?.action === 'rename' ? '수정' : '추가';
+  const removing: boolean = editor?.action === 'delete' || editor?.action === 'remove-mark';
+  const editingName: boolean = editor?.action === 'add' || editor?.action === 'rename';
 
   const openEditor = (next: Editor): void => {
     setError('');
     setFeedback('');
     setValue(next.action === 'rename' ? next.platform.value : '');
+    setMark(null);
+    uploadedMark.current = null;
     setEditor(next);
+  };
+
+  const selectMark = (event: ChangeEvent<HTMLInputElement>): void => {
+    const file: File | undefined = event.currentTarget.files?.[0];
+    if (!file) return;
+    uploadedMark.current = null;
+    if (!markTypes.includes(file.type) || file.size < 1 || file.size > maxMarkBytes) {
+      event.currentTarget.value = '';
+      setMark(null);
+      setError('512 KiB 이하의 PNG 또는 JPEG 이미지를 선택해 주세요.');
+      return;
+    }
+    setError('');
+    setMark({ file, preview: URL.createObjectURL(file) });
   };
 
   const move = (from: number, offset: -1 | 1): void => {
@@ -197,6 +251,11 @@ export const AdminPlatforms = (): ReactElement => {
     setError('');
     if (editor.action === 'delete')
       mutation.mutate({ action: 'delete', id: editor.platform.id });
+    else if (editor.action === 'remove-mark')
+      mutation.mutate({ action: 'remove-mark', id: editor.platform.id });
+    else if (editor.action === 'mark') {
+      if (mark) mutation.mutate({ action: 'mark', id: editor.platform.id, file: mark.file });
+    }
     else if (name) {
       mutation.mutate(
         editor.action === 'add'
@@ -296,9 +355,12 @@ export const AdminPlatforms = (): ReactElement => {
               key={platform.id}
               className='flex flex-wrap items-center justify-between gap-x-3 gap-y-2 px-3 py-2.5'
             >
-              <div className='flex min-w-0 items-baseline gap-3'>
-                <span className='text-xs tabular-nums text-muted-foreground'>
+              <div className='flex min-w-0 items-center gap-3'>
+                <span className='w-6 shrink-0 text-right text-xs tabular-nums text-muted-foreground'>
                   {index + 1}
+                </span>
+                <span aria-hidden='true' className='grid size-6 shrink-0 place-items-center'>
+                  <PlatformMark imageUrl={platform.imageUrl} className='size-6' />
                 </span>
                 <span className='min-w-0 wrap-anywhere text-sm font-semibold'>
                   {platform.value}
@@ -334,6 +396,11 @@ export const AdminPlatforms = (): ReactElement => {
                 >
                   수정
                 </Button>
+                <Button type='button' size='sm' variant='ghost' disabled={busy || dirty}
+                  aria-label={`${platform.value} 로고 설정`}
+                  onClick={() => openEditor({ action: 'mark', platform })}>
+                  로고 설정
+                </Button>
                 <Button
                   type='button'
                   size='sm'
@@ -360,18 +427,21 @@ export const AdminPlatforms = (): ReactElement => {
       <Dialog
         open={editor !== null}
         onOpenChange={(open) => {
-          if (!open && !busy) setEditor(null);
+          if (!open && !busy) closeEditor();
         }}
       >
         <DialogContent showCloseButton={!busy}>
-          <DialogTitle>플랫폼 {actionLabel}</DialogTitle>
+          <DialogTitle>{editor?.action === 'mark' ? '플랫폼 로고 설정'
+            : editor?.action === 'remove-mark' ? '플랫폼 로고 삭제' : `플랫폼 ${actionLabel}`}</DialogTitle>
           <DialogDescription>
             {editor?.action === 'delete'
               ? `${editor.platform.value} 플랫폼을 삭제하면 크리에이터의 등록 목록에서도 제거됩니다.`
-              : '플랫폼 이름을 입력해 주세요.'}
+              : editor?.action === 'remove-mark' ? `${editor.platform.value} 로고를 삭제할까요?`
+                : editor?.action === 'mark' ? `${editor.platform.value}에 표시할 이미지를 선택해 주세요.`
+                  : '플랫폼 이름을 입력해 주세요.'}
           </DialogDescription>
           <form onSubmit={submitEditor} className='space-y-4'>
-            {editor?.action !== 'delete' && (
+            {editingName && (
               <div className='space-y-2'>
                 <Input
                   id='admin-platform-name'
@@ -385,27 +455,54 @@ export const AdminPlatforms = (): ReactElement => {
                 />
               </div>
             )}
+            {editor?.action === 'mark' && (
+              <div className='grid grid-cols-[auto_minmax(0,1fr)] items-center gap-3 rounded-xl border border-border bg-background p-3'>
+                <div aria-hidden='true' className='grid size-16 shrink-0 place-items-center rounded-lg border border-border bg-muted p-2.5'>
+                  {mark || editor.platform.imageUrl
+                    ? <PlatformMark imageUrl={mark?.preview ?? editor.platform.imageUrl} className='size-10' />
+                    : <ImageIcon className='size-5 text-muted-foreground' />}
+                </div>
+                <div className='min-w-0 space-y-1.5'>
+                  <p className='truncate text-sm font-semibold' title={mark?.file.name}>
+                    {mark?.file.name ?? (editor.platform.imageUrl ? '현재 로고' : '등록된 로고 없음')}
+                  </p>
+                  <input ref={logoInput} id='admin-platform-mark' type='file' accept={markTypes.join(',')}
+                    aria-label='로고 이미지' hidden disabled={busy} onChange={selectMark} />
+                  <p id='admin-platform-mark-hint' className='text-xs text-muted-foreground'>PNG 또는 JPEG · 최대 512 KiB</p>
+                  <Button type='button' size='sm' variant='outline' disabled={busy}
+                    aria-describedby='admin-platform-mark-hint' onClick={() => logoInput.current?.click()}>
+                    <Upload aria-hidden='true' /> {mark ? '다른 파일 선택' : '파일 선택'}
+                  </Button>
+                </div>
+              </div>
+            )}
             {error && (
               <p role='alert' className='text-sm text-destructive'>
                 {error}
               </p>
             )}
-            <div className='flex justify-end gap-2'>
+            <div className='flex flex-wrap justify-end gap-2'>
+              {editor?.action === 'mark' && editor.platform.imageUrl && (
+                <Button type='button' variant='ghost' className='mr-auto text-destructive' disabled={busy}
+                  onClick={() => openEditor({ action: 'remove-mark', platform: editor.platform })}>
+                  로고 삭제
+                </Button>
+              )}
               <Button
                 type='button'
                 variant='outline'
                 disabled={busy}
-                onClick={() => setEditor(null)}
+                onClick={closeEditor}
               >
                 취소
               </Button>
               <Button
                 type='submit'
                 variant={
-                  editor?.action === 'delete' ? 'destructive' : 'default'
+                  removing ? 'destructive' : 'default'
                 }
                 disabled={
-                  busy || (editor?.action !== 'delete' && !value.trim())
+                  busy || (editingName && !value.trim()) || (editor?.action === 'mark' && !mark)
                 }
               >
                 {busy ? '처리 중…' : actionLabel}

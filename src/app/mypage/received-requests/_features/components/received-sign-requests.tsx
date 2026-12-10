@@ -1,16 +1,21 @@
 'use client';
 
 import Link from 'next/link';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { isAxiosError } from 'axios';
 import { ChevronRight, Inbox } from 'lucide-react';
-import { useState, type ReactElement } from 'react';
+import { useRef, useState, type ReactElement } from 'react';
 import { MemberNickname } from '@/app/_features/components/member-nickname';
 import { ProfileAvatar } from '@/app/_features/components/profile-avatar';
+import { useMemberRequest } from '@/app/_features/hooks/member-request';
+import { activitySummaryQueryKey, memberQueryKey } from '@/app/_features/providers/auth-provider';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
   DialogClose,
   DialogContent,
+  DialogDescription,
   DialogTitle,
   DialogTrigger,
 } from '@/components/ui/dialog';
@@ -39,9 +44,41 @@ const rowTimeFormat = new Intl.DateTimeFormat('ko-KR', {
 });
 
 const RequestRow = ({
-  request,
-}: Readonly<{ request: ReceivedRequest }>): ReactElement => {
+  request, onFeedback,
+}: Readonly<{ request: ReceivedRequest; onFeedback: (message: string) => void }>): ReactElement => {
   const { fan, nickname, status, createdAt, signInscription, messageToCreator } = request;
+  const [open, setOpen] = useState<boolean>(false);
+  const [confirming, setConfirming] = useState<boolean>(false);
+  const rejecting = useRef<boolean>(false);
+  const memberRequest = useMemberRequest();
+  const queryClient = useQueryClient();
+  const receivedKey = [...memberQueryKey, 'received-sign-requests', request.creator.id] as const;
+  const pendingKey = [...receivedKey, 'PENDING'] as const;
+  const reject = useMutation({
+    retry: false,
+    mutationFn: async (): Promise<void> => {
+      await memberRequest<void>({ method: 'PUT', url: `/api/v1/sign/request/${request.id}/reject` });
+    },
+    onSuccess: async (): Promise<void> => {
+      await queryClient.cancelQueries({ queryKey: pendingKey, exact: true });
+      setOpen(false);
+      queryClient.setQueryData<readonly ReceivedRequest[]>(pendingKey, (items) =>
+        items?.filter(({ id }) => id !== request.id),
+      );
+      void queryClient.invalidateQueries({ queryKey: [...receivedKey, 'REJECT'], exact: true });
+      void queryClient.invalidateQueries({ queryKey: [...activitySummaryQueryKey, request.creator.id], exact: true });
+      onFeedback('사인 요청을 거절했습니다.');
+    },
+    onError: (error: unknown): void => {
+      if (isAxiosError(error) && error.response?.status === 409) {
+        onFeedback('이미 처리된 요청입니다. 목록을 갱신했습니다.');
+        setOpen(false);
+        void queryClient.invalidateQueries({ queryKey: receivedKey });
+        void queryClient.invalidateQueries({ queryKey: [...activitySummaryQueryKey, request.creator.id], exact: true });
+      }
+    },
+    onSettled: (): void => { rejecting.current = false; },
+  });
   const display = statusDisplay[status];
   const requestDate: Date = new Date(createdAt);
   const fields = [
@@ -51,7 +88,15 @@ const RequestRow = ({
   ].filter(({ value }) => value?.trim());
 
   return (
-    <Dialog>
+    <Dialog open={open} onOpenChange={(next) => {
+      if (!next && rejecting.current) return;
+      if (next) {
+        reject.reset();
+        setConfirming(false);
+        onFeedback('');
+      }
+      setOpen(next);
+    }}>
       <DialogTrigger asChild>
         <button
           type='button'
@@ -72,14 +117,17 @@ const RequestRow = ({
       </DialogTrigger>
       <DialogContent
         showCloseButton={false}
-        aria-describedby={undefined}
+        {...(!confirming && { 'aria-describedby': undefined })}
+        aria-busy={reject.isPending}
         className='grid max-h-[85dvh] grid-rows-[auto_minmax(0,1fr)_auto] gap-0 overflow-hidden rounded-2xl border border-border p-0 ring-0 sm:max-w-lg'
       >
         <header className='flex items-center gap-3 border-b border-border bg-primary/10 px-5 py-5 sm:px-6'>
           <ProfileAvatar src={fan.profileImage} size={44} />
           <div className='min-w-0 flex-1'>
             <DialogTitle className='wrap-anywhere text-lg leading-snug font-bold'>
-              <MemberNickname nickname={fan.nickname} role={fan.role} /> 님에게 받은 요청
+              {confirming ? '이 요청을 거절할까요?' : (
+                <><MemberNickname nickname={fan.nickname} role={fan.role} /> 님에게 받은 요청</>
+              )}
             </DialogTitle>
             <time
               dateTime={createdAt}
@@ -96,7 +144,14 @@ const RequestRow = ({
           tabIndex={0}
           className='min-h-0 overflow-y-auto overscroll-contain px-4 py-4 focus-visible:-outline-offset-2 sm:px-6'
         >
-          {fields.length > 0 ? (
+          {confirming ? (
+            <div className='space-y-3'>
+              <DialogDescription className='rounded-lg border border-border bg-background px-3 py-2.5 leading-relaxed'>
+                팬에게는 거절 여부가 표시되지 않습니다.
+              </DialogDescription>
+              {reject.isError && <p role='alert' className='text-sm text-destructive'>사인 요청을 거절하지 못했습니다. 다시 시도해 주세요.</p>}
+            </div>
+          ) : fields.length > 0 ? (
             <dl className='divide-y divide-border'>
               {fields.map(({ label, value }) => (
                 <div
@@ -117,17 +172,34 @@ const RequestRow = ({
           )}
         </div>
         <div className='flex flex-wrap justify-end gap-2 border-t border-border px-4 py-3 sm:px-6'>
-          <DialogClose asChild>
-            <Button type='button' variant='outline'>
-              닫기
-            </Button>
-          </DialogClose>
-          {status === 'PENDING' && (
-            <DialogClose asChild>
-              <Button asChild>
-                <Link href={`/gift?requestId=${request.id}&status=${status}`}>사인 선물</Link>
-              </Button>
-            </DialogClose>
+          {confirming ? (
+            <>
+              <Button type='button' variant='outline' disabled={reject.isPending} onClick={() => {
+                if (rejecting.current) return;
+                reject.reset();
+                setConfirming(false);
+              }}>돌아가기</Button>
+              <Button type='button' variant='destructive' disabled={reject.isPending} onClick={() => {
+                if (rejecting.current) return;
+                rejecting.current = true;
+                reject.mutate();
+              }}>{reject.isPending ? '거절 중…' : reject.isError ? '다시 시도' : '거절 확인'}</Button>
+            </>
+          ) : (
+            <>
+              <DialogClose asChild><Button type='button' variant='outline'>닫기</Button></DialogClose>
+              {status === 'PENDING' && (
+                <>
+                  <Button type='button' variant='outline' className='border-destructive/40 text-destructive hover:bg-destructive/10 hover:text-destructive'
+                    onClick={() => setConfirming(true)}>거절</Button>
+                  <DialogClose asChild>
+                    <Button asChild>
+                      <Link href={`/gift?requestId=${request.id}&status=${status}`}>사인 선물</Link>
+                    </Button>
+                  </DialogClose>
+                </>
+              )}
+            </>
           )}
         </div>
       </DialogContent>
@@ -137,6 +209,7 @@ const RequestRow = ({
 
 export const ReceivedSignRequests = (): ReactElement => {
   const [status, setStatus] = useState<RequestStatus>('PENDING');
+  const [feedback, setFeedback] = useState<string>('');
   const query = useReceivedRequests(status);
   const groups = new Map<string, ReceivedRequest[]>();
 
@@ -172,6 +245,7 @@ export const ReceivedSignRequests = (): ReactElement => {
           );
         })}
       </div>
+      <p role='status' className='mb-3 text-sm text-primary empty:hidden'>{feedback}</p>
       {query.isPending && (
         <div role='status'>
           <span className='sr-only'>받은 요청을 불러오는 중입니다.</span>
@@ -224,7 +298,7 @@ export const ReceivedSignRequests = (): ReactElement => {
               <ul className='divide-y divide-border overflow-hidden rounded-xl border border-border bg-background/60'>
                 {requests.map((request) => (
                   <li key={request.id}>
-                    <RequestRow request={request} />
+                    <RequestRow request={request} onFeedback={setFeedback} />
                   </li>
                 ))}
               </ul>

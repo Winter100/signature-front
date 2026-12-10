@@ -1,7 +1,9 @@
 "use client";
 
 import { useCallback, useLayoutEffect, useRef, useState, type ReactElement } from "react";
+import Image from "next/image";
 import { useSearchParams } from "next/navigation";
+import { activitySummaryQueryKey } from "@/app/_features/providers/auth-provider";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { snapshotRecording, useSignatureCanvas } from "@/app/_features/hooks/use-signature-canvas";
 import { SignatureTools, useSignatureTools } from "@/app/_features/hooks/use-signature-tools";
@@ -12,6 +14,8 @@ import {
 import { signatureHeight, signatureWidth, type SignatureRecording } from "@/app/_features/signature-recording";
 import { uploadSignatureImage } from "@/app/_features/upload-signature-image";
 import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
+import { Switch } from "@/components/ui/switch";
 import { Skeleton } from "@/components/ui/skeleton";
 import { SignaturePlayback } from "./signature-playback";
 
@@ -22,6 +26,7 @@ type SaveDraft = Readonly<{
   representative: boolean;
   recording: SignatureRecording;
 }>;
+type SavePreview = Readonly<{ draft: Omit<SaveDraft, "representative">; image: string }>;
 
 export const SignaturePractice = (): ReactElement => {
   const initialId: string | null = useSearchParams().get("signature");
@@ -47,6 +52,7 @@ const PracticeEditor = ({ initialId }: Readonly<{ initialId: string | null }>): 
   const [hasInk, setHasInk] = useState<boolean>(false);
   const [title, setTitle] = useState<string>("");
   const [description, setDescription] = useState<string>("");
+  const [preview, setPreview] = useState<SavePreview | null>(null);
   const [representative, setRepresentative] = useState<boolean>(false);
   const [replay, setReplay] = useState<SignatureRecording | null>(null);
   const [replaying, setReplaying] = useState<boolean>(false);
@@ -54,6 +60,7 @@ const PracticeEditor = ({ initialId }: Readonly<{ initialId: string | null }>): 
   const guideCanvas = useRef<HTMLCanvasElement>(null);
   const replayCanvas = useRef<HTMLCanvasElement>(null);
   const saving = useRef<boolean>(false);
+  const registerButton = useRef<HTMLButtonElement>(null);
   const tools = useSignatureTools();
   const { queryKey, list, request } = usePersonalSignatures();
   const detail = usePersonalSignatureDetail(selected);
@@ -86,16 +93,17 @@ const PracticeEditor = ({ initialId }: Readonly<{ initialId: string | null }>): 
       });
     },
     onSuccess: async () => {
+      void queryClient.invalidateQueries({ queryKey: activitySummaryQueryKey });
       await queryClient.invalidateQueries({ queryKey });
+      setPreview(null);
       setSaved(true);
     },
-    onError: () => setError("시그니처를 등록하지 못했습니다. 다시 시도해 주세요."),
     onSettled: () => { saving.current = false; },
   });
 
-  const guidePlaying: boolean = Boolean(guideRecording) && guideRequested && !replaying && !save.isPending;
+  const guidePlaying: boolean = Boolean(guideRecording) && guideRequested && !replaying && !save.isPending && !preview;
   const playing: boolean = replaying || guidePlaying;
-  const locked: boolean = save.isPending || playing;
+  const locked: boolean = save.isPending || playing || preview !== null;
 
   const selectGuide = (id: number | null): void => {
     setSelected(id);
@@ -112,15 +120,38 @@ const PracticeEditor = ({ initialId }: Readonly<{ initialId: string | null }>): 
     return snapshotRecording(draft);
   };
 
-  const register = (): void => {
+  const prepareRegistration = (): void => {
     const canvas: HTMLCanvasElement | null = drawing.canvas.current;
     if (locked || !canvas || drawing.activePointer.current || !drawing.hasSignatureRef.current || saving.current) return;
     const recording: SignatureRecording | null = readRecording();
     if (!recording) return;
+    const snapshot = document.createElement("canvas");
+    snapshot.width = signatureWidth;
+    snapshot.height = signatureHeight;
+    const context = snapshot.getContext("2d");
+    if (!context) {
+      setError("저장 미리보기를 만들지 못했습니다. 다시 시도해 주세요.");
+      return;
+    }
+    context.drawImage(canvas, 0, 0);
     setError("");
     setSaved(false);
+    setRepresentative(false);
+    save.reset();
+    setPreview({
+      draft: { canvas: snapshot, title: title.trim() || null, description: description.trim(), recording },
+      image: snapshot.toDataURL("image/png"),
+    });
+  };
+
+  const closePreview = (): void => {
+    if (!save.isPending && !saving.current) setPreview(null);
+  };
+
+  const confirmRegistration = (): void => {
+    if (!preview || save.isPending || saving.current) return;
     saving.current = true;
-    save.mutate({ canvas, title: title.trim() || null, description: description.trim(), representative, recording });
+    save.mutate({ ...preview.draft, representative });
   };
 
   const download = (): void => {
@@ -179,7 +210,7 @@ const PracticeEditor = ({ initialId }: Readonly<{ initialId: string | null }>): 
         <p className="text-sm font-semibold">연습</p>
         {replay ? (
           <SignaturePlayback recording={replay} target={replayCanvas} playing={replaying}
-            label="연습" disabled={save.isPending || guidePlaying} onPlayingChange={setReplaying} onClear={clearPractice} />
+            label="연습" disabled={save.isPending || guidePlaying || preview !== null} onPlayingChange={setReplaying} onClear={clearPractice} />
         ) : (
           <div className="flex flex-wrap gap-2">
             <Button type="button" variant="outline" className="rounded-lg" disabled={!hasInk || locked} onClick={playPractice}>
@@ -207,7 +238,7 @@ const PracticeEditor = ({ initialId }: Readonly<{ initialId: string | null }>): 
         </div>
         {guideRecording ? (
           <SignaturePlayback key={selected} recording={guideRecording} target={guideCanvas} playing={guidePlaying}
-            label="따라 그릴 사인" showStill={replaying} disabled={save.isPending}
+            label="따라 그릴 사인" showStill={replaying} disabled={save.isPending || preview !== null}
             onPlayingChange={setGuideRequested} onClear={() => selectGuide(null)} />
         ) : (
           <div className="flex flex-wrap gap-2">
@@ -240,15 +271,49 @@ const PracticeEditor = ({ initialId }: Readonly<{ initialId: string | null }>): 
           aria-describedby="signature-description-count"
           className="resize-none rounded-md border border-border bg-background p-2"
           onChange={(event) => setDescription(event.currentTarget.value)} />
-        <label className="flex items-center gap-2"><input type="checkbox" checked={representative}
-          onChange={(event) => setRepresentative(event.currentTarget.checked)} />대표 사인으로 등록</label>
       </fieldset>
       {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
       {saved && <p role="status" className="text-sm">시그니처를 등록했습니다.</p>}
       <div className="flex flex-wrap justify-end gap-2">
         <Button type="button" variant="outline" onClick={download} disabled={locked || !hasInk}>PNG로 저장</Button>
-        <Button type="button" onClick={register} disabled={locked || !hasInk}>{save.isPending ? "등록 중" : "시그니처 등록"}</Button>
+        <Button ref={registerButton} type="button" onClick={prepareRegistration} disabled={locked || !hasInk}>시그니처 등록</Button>
       </div>
+      <Dialog open={preview !== null} onOpenChange={(open) => { if (!open) closePreview(); }}>
+        <DialogContent aria-busy={save.isPending} showCloseButton={false}
+          className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-lg"
+          onCloseAutoFocus={(event) => { event.preventDefault(); registerButton.current?.focus(); }}>
+          <DialogTitle>이대로 사인을 저장할까요?</DialogTitle>
+          <DialogDescription>확인을 누르면 아래 내용으로 등록됩니다.</DialogDescription>
+          {preview && (
+            <>
+              <Image src={preview.image} alt="저장할 사인" width={signatureWidth} height={signatureHeight} unoptimized
+                className="block h-auto w-full rounded-lg border border-border bg-white object-contain" />
+              <dl className="grid gap-3 rounded-lg border border-border bg-background p-3">
+                <div>
+                  <dt className="text-xs text-muted-foreground">제목</dt>
+                  <dd className="mt-1 wrap-anywhere">{preview.draft.title ?? "미입력"}</dd>
+                </div>
+                <div>
+                  <dt className="text-xs text-muted-foreground">설명</dt>
+                  <dd className="mt-1 whitespace-pre-wrap wrap-anywhere">{preview.draft.description || "미입력"}</dd>
+                </div>
+              </dl>
+              <div className="flex items-center justify-between gap-3 rounded-lg border border-border bg-background px-3 py-2.5">
+                <label htmlFor="practice-representative" className="min-w-0 font-medium">대표 사인으로 등록</label>
+                <Switch id="practice-representative" checked={representative} disabled={save.isPending}
+                  onCheckedChange={setRepresentative} />
+              </div>
+            </>
+          )}
+          {save.isError && <p role="alert" className="text-sm text-destructive">시그니처를 등록하지 못했습니다. 다시 시도해 주세요.</p>}
+          <div className="flex justify-end gap-2">
+            <Button type="button" variant="outline" disabled={save.isPending} onClick={closePreview}>돌아가기</Button>
+            <Button type="button" disabled={save.isPending || !preview} onClick={confirmRegistration}>
+              {save.isPending ? "등록 중…" : "확인"}
+            </Button>
+          </div>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 };

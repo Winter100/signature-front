@@ -1,12 +1,14 @@
 "use client";
 
 import Link from "next/link";
+import { useQuery } from "@tanstack/react-query";
 import { usePathname } from "next/navigation";
-import type { ReactElement } from "react";
+import { useEffect, type ReactElement } from "react";
+import { useMemberRequest } from "@/app/_features/hooks/member-request";
 import { useAuthSession } from "@/app/_features/providers/auth-provider";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
-import { creatorApplicationsPath } from "@/app/mypage/admin/_features/creator-applications";
+import { adminApplicationsKey, creatorApplicationsApi, creatorApplicationsPath } from "@/app/mypage/admin/_features/creator-applications";
 
 const menuGroups = [
   {
@@ -30,6 +32,7 @@ const menuGroups = [
     title: "크리에이터",
     items: [
       { href: "/mypage/received-requests", label: "받은 요청" },
+      { href: "/mypage/sent-gifts", label: "선물한 사인" },
       { href: "/mypage/creator", label: "크리에이터 설정" },
     ],
   },
@@ -45,15 +48,25 @@ const menuGroups = [
 
 const CreatorApplicationPath = "/mypage/creator-application";
 
-const MenuLink = ({ href, label, active }: Readonly<{ href: string; label: string; active: boolean }>): ReactElement => (
+const MenuLink = ({ href, label, active, unreadCount = 0 }: Readonly<{
+  href: string; label: string; active: boolean; unreadCount?: number;
+}>): ReactElement => (
   <Link
     href={href}
     aria-current={active ? "page" : undefined}
-    className={`flex min-h-10 items-center rounded-lg px-3 py-2 text-sm font-bold break-keep ${
+    className={`flex min-h-10 items-center gap-2 rounded-lg px-3 py-2 text-sm font-bold break-keep ${
       active ? "bg-accent text-accent-foreground" : "text-muted-foreground"
     }`}
   >
-    {label}
+    <span>{label}</span>
+    {unreadCount > 0 && (
+      <>
+        <span aria-hidden="true" className="inline-grid min-h-5 min-w-5 shrink-0 place-items-center rounded-full bg-primary px-1 text-[11px] leading-none text-primary-foreground tabular-nums">
+          {unreadCount}
+        </span>
+        <span className="sr-only">미확인 신청 {unreadCount}건</span>
+      </>
+    )}
   </Link>
 );
 
@@ -61,6 +74,24 @@ export const MyPageMenu = (): ReactElement => {
   const pathname: string = usePathname();
   const { session, signOut } = useAuthSession();
   const role = session?.simpleMember.role;
+  const request = useMemberRequest();
+  const { data: unreadCount, refetch: refreshUnread } = useQuery({
+    queryKey: [...adminApplicationsKey(session?.simpleMember.id), "unread-count"],
+    enabled: role === "ADMIN",
+    retry: false,
+    refetchOnWindowFocus: "always",
+    queryFn: async ({ signal }): Promise<number> => {
+      const { data } = await request<Readonly<{ count: number }>>({
+        method: "GET", url: `${creatorApplicationsApi}/unread-count`, signal,
+      });
+      return data.count;
+    },
+  });
+  useEffect(() => {
+    if (role === "ADMIN" && pathname === creatorApplicationsPath) {
+      void refreshUnread({ cancelRefetch: false });
+    }
+  }, [pathname, refreshUnread, role]);
   const visibleGroups = menuGroups.filter(({ id }) =>
     (id !== "creator" || role === "CREATOR") && (id !== "admin" || role === "ADMIN"));
 
@@ -72,7 +103,8 @@ export const MyPageMenu = (): ReactElement => {
           <ul className="grid gap-1.5">
             {items.map(({ href, label }) => (
               <li key={href}>
-                <MenuLink href={href} label={label} active={pathname === href || (id === "admin" && pathname.startsWith(`${href}/`))} />
+                <MenuLink href={href} label={label} active={pathname === href || (id === "admin" && pathname.startsWith(`${href}/`))}
+                  unreadCount={href === creatorApplicationsPath ? unreadCount : undefined} />
               </li>
             ))}
           </ul>

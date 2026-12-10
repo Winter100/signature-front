@@ -9,10 +9,10 @@ import { useState, type ReactElement } from "react";
 import { MemberNickname } from "@/app/_features/components/member-nickname";
 import { ProfileAvatar } from "@/app/_features/components/profile-avatar";
 import { useMemberRequest } from "@/app/_features/hooks/member-request";
-import { memberQueryKey, useAuthSession } from "@/app/_features/providers/auth-provider";
+import { useAuthSession } from "@/app/_features/providers/auth-provider";
 import { Button } from "@/components/ui/button";
 import {
-  applicationDate, applicationStatuses, creatorApplicationsApi, creatorApplicationsPath,
+  adminApplicationsKey, applicationDate, applicationStatuses, creatorApplicationsApi, creatorApplicationsPath,
   type ApplicationStatus, type ApplicationSummary,
 } from "./creator-applications";
 
@@ -21,10 +21,10 @@ export const CreatorApplicationList = (): ReactElement => {
   const { session } = useAuthSession();
   const memberRequest = useMemberRequest();
   const applications = useQuery({
-    queryKey: [...memberQueryKey, "admin-creator-applications", session?.simpleMember.id, "list", status],
+    queryKey: [...adminApplicationsKey(session?.simpleMember.id), "list", status],
     enabled: session?.simpleMember.role === "ADMIN",
     refetchOnMount: "always",
-    refetchOnWindowFocus: false,
+    refetchOnWindowFocus: "always",
     retry: false,
     queryFn: async ({ signal }): Promise<readonly ApplicationSummary[]> => {
       const { data } = await memberRequest<readonly ApplicationSummary[]>({
@@ -88,9 +88,14 @@ export const CreatorApplicationList = (): ReactElement => {
                     <dd className="wrap-anywhere">{application.name}</dd>
                   </dl>
                 </div>
-                <time className="shrink-0 text-xs text-muted-foreground" dateTime={application.createdAt}>
-                  {applicationDate.format(new Date(application.createdAt))}
-                </time>
+                <div className="flex shrink-0 flex-wrap items-center gap-2">
+                  {application.status === "PENDING" && application.firstViewedAt === null && (
+                    <span className="rounded-full bg-primary/15 px-2 py-0.5 text-xs font-semibold text-primary">미확인</span>
+                  )}
+                  <time className="text-xs text-muted-foreground" dateTime={application.createdAt}>
+                    {applicationDate.format(new Date(application.createdAt))}
+                  </time>
+                </div>
               </Link>
             </li>
           ))}

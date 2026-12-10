@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import type { ReactElement } from "react";
+import { useLayoutEffect, useState, type ReactElement } from "react";
 import { AuthRoute } from "@/app/_features/components/auth-route";
 import { useReceivedRequests } from "@/app/mypage/received-requests/_features/data/use-received-requests";
 import { Button } from "@/components/ui/button";
@@ -36,11 +36,16 @@ const GiftRequestNotice = ({
 
 const GiftRequest = ({ requestId }: ReceivedRequestGiftProps): ReactElement => {
   const query = useReceivedRequests("PENDING");
-  if (query.isPending) return <GiftRequestSkeleton />;
+  const [entry, setEntry] = useState<number>(0);
+  // Activity keeps route state when hidden. A new key resets only the editor.
+  useLayoutEffect(() => () => setEntry((previous) => previous + 1), []);
+  if (query.isPending || (query.isLoadingError && query.isFetching)) return <GiftRequestSkeleton />;
   if (query.isLoadingError) return <GiftRequestNotice retry={() => void query.refetch()} />;
 
   const request = query.data?.find(({ id, status }) => String(id) === requestId && status === "PENDING");
-  return request ? <GiftForm key={request.id} request={request} /> : <GiftRequestNotice />;
+  return request
+    ? <GiftForm key={`${request.id}:${entry}`} request={request} requestBusy={query.isFetching || query.isPaused} />
+    : <GiftRequestNotice />;
 };
 
 export const ReceivedRequestGift = (props: ReceivedRequestGiftProps): ReactElement => (

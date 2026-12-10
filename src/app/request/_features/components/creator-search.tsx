@@ -8,30 +8,33 @@ import { Card } from "@/components/ui/card";
 import { Users } from "lucide-react";
 import Link from "next/link";
 import { useState, type ReactElement } from "react";
+import { useAuthSession } from "@/app/_features/providers/auth-provider";
 
 import { CreatorFilters } from "@/app/request/_features/components/creator-filters";
 import { CreatorIdentity } from "@/app/request/_features/components/creator-identity";
 import {
   useCreatorDirectory,
   creatorPlatformsQuery,
+  type CreatorPlatform,
   type DirectoryCreator,
 } from "@/app/request/_features/creator-directory";
 
 const gridClass: string = "grid max-w-4xl grid-cols-1 gap-4 min-[420px]:grid-cols-2 md:grid-cols-3 sm:gap-6";
 
 export const CreatorSearch = (): ReactElement => {
-  const [selectedPlatform, setSelectedPlatform] = useState<string | null>(null);
+  const [selectedPlatform, setSelectedPlatform] = useState<number | null>(null);
   const directory = useCreatorDirectory();
   const platformQuery = useQuery(creatorPlatformsQuery);
-  const creators: readonly DirectoryCreator[] = directory.data ?? [];
-  const platforms: readonly string[] = platformQuery.data?.map(({ value }) => value) ?? [];
-  const filter: string | null =
-    !platformQuery.isError && selectedPlatform !== null && platforms.includes(selectedPlatform)
-      ? selectedPlatform
-      : null;
-  const matches: readonly DirectoryCreator[] = filter === null
+  const { session } = useAuthSession();
+  const creators: readonly DirectoryCreator[] = (directory.data ?? [])
+    .filter(({ id }) => id !== session?.simpleMember.id);
+  const platforms: readonly CreatorPlatform[] = platformQuery.data ?? [];
+  const filter = platformQuery.isError ? undefined : platforms.find(({ id }) => id === selectedPlatform);
+  const matches: readonly DirectoryCreator[] = !filter
     ? creators
-    : creators.filter((creator: DirectoryCreator): boolean => creator.platforms.includes(filter));
+    : creators.filter((creator): boolean =>
+      creator.platformDetails?.some(({ id }) => id === filter.id) ?? creator.platforms.includes(filter.value),
+    );
 
   return (
     <>
@@ -53,7 +56,7 @@ export const CreatorSearch = (): ReactElement => {
           {[1, 2, 3, 4].map((item: number) => <Skeleton key={item} className="h-8 w-16 rounded-full" />)}
         </div>
       ) : (
-        <CreatorFilters platforms={platforms} selected={filter} onSelect={setSelectedPlatform} />
+        <CreatorFilters platforms={platforms} selected={filter?.id ?? null} onSelect={setSelectedPlatform} />
       )}
       {directory.isPending ? (
         <div role="status" aria-label="크리에이터 목록을 불러오는 중입니다." className={gridClass}>

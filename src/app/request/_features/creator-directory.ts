@@ -3,6 +3,7 @@ import { apiClient } from "@/lib/api-client";
 
 export type DirectoryCreator = Readonly<{
   platforms: readonly string[];
+  platformDetails?: readonly CreatorPlatform[];
   id: number;
   nickname: string;
   profileImage: string | null;
@@ -11,7 +12,7 @@ export type DirectoryCreator = Readonly<{
 
 export const creatorDirectoryKey = ["creator-directory"] as const;
 
-export type CreatorPlatform = Readonly<{ id: number; value: string }>;
+export type CreatorPlatform = Readonly<{ id: number; value: string; imageUrl?: string | null }>;
 export const CREATOR_PLATFORMS_URL = "/api/v1/member/creator/platforms";
 
 export const creatorPlatformsQuery = queryOptions({

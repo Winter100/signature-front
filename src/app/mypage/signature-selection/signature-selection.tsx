@@ -4,6 +4,7 @@ import { useState, type FormEvent, type ReactElement } from "react";
 import Link from "next/link";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { PenLine } from "lucide-react";
+import { activitySummaryQueryKey } from "@/app/_features/providers/auth-provider";
 import {
   personalSignaturesPath, signatureDescriptionMaxLength, signatureTitleMaxLength,
   usePersonalSignatures, type PersonalSignature,
@@ -31,7 +32,10 @@ export const SignatureSelection = (): ReactElement => {
     mutationFn: async (id: number): Promise<void> => {
       await request<void>({ method: "PUT", url: `${personalSignaturesPath}/${id}/representative` });
     },
-    onSuccess: () => queryClient.invalidateQueries({ queryKey }),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: activitySummaryQueryKey });
+      return queryClient.invalidateQueries({ queryKey });
+    },
   });
   const change = useMutation({
     retry: false,
@@ -44,6 +48,7 @@ export const SignatureSelection = (): ReactElement => {
       }
     },
     onSuccess: async (_result, input): Promise<void> => {
+      void queryClient.invalidateQueries({ queryKey: activitySummaryQueryKey });
       await queryClient.cancelQueries({ queryKey, exact: true });
       const detailKey = [...queryKey, input.id] as const;
       if (input.kind === "delete") {

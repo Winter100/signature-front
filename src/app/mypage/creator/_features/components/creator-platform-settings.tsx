@@ -10,7 +10,7 @@ import {
   creatorPlatformsQuery,
 } from '@/app/request/_features/creator-directory';
 import { Button } from '@/components/ui/button';
-import { Card } from '@/components/ui/card';
+import { PlatformMark } from '@/app/request/_features/components/platform-mark';
 
 type PlatformSelection = Readonly<{ lists: readonly number[] }>;
 
@@ -24,6 +24,7 @@ export const CreatorPlatformSettings = ({
     ...creatorPlatformsQuery,
     staleTime: Infinity,
     gcTime: Infinity,
+    refetchOnMount: true,
   });
   const selectionKey = [
     ...memberQueryKey,
@@ -34,7 +35,6 @@ export const CreatorPlatformSettings = ({
     queryKey: selectionKey,
     staleTime: Infinity,
     gcTime: Infinity,
-    refetchOnMount: 'always',
     queryFn: async ({ signal }): Promise<PlatformSelection> => {
       const { data } = await memberRequest<PlatformSelection>({
         method: 'GET',
@@ -45,7 +45,9 @@ export const CreatorPlatformSettings = ({
     },
   });
   const available = new Set<number>(catalog.data?.map(({ id }) => id));
-  const saved = new Set<number>(selection.data?.lists.filter((id) => available.has(id)));
+  const saved = new Set<number>(
+    selection.data?.lists.filter((id) => available.has(id)),
+  );
   const selected: ReadonlySet<number> = draft
     ? new Set([...draft].filter((id) => available.has(id)))
     : saved;
@@ -69,84 +71,82 @@ export const CreatorPlatformSettings = ({
       void queryClient.invalidateQueries({ queryKey: creatorDirectoryKey });
     },
     onError: async (error: unknown): Promise<void> => {
-      if (isAxiosError(error) && (error.response?.status === 400 || error.response?.status === 409)) {
+      if (
+        isAxiosError(error) &&
+        (error.response?.status === 400 || error.response?.status === 409)
+      ) {
         await Promise.all([catalog.refetch(), selection.refetch()]);
       }
     },
   });
 
   const isLoading: boolean = catalog.isPending || selection.isPending;
-  const hasLoadError: boolean =
-    catalog.isError || selection.isError;
-  const isBusy: boolean = catalog.isFetching || selection.isFetching || save.isPending;
+  const hasLoadError: boolean = catalog.isError || selection.isError;
+  const isBusy: boolean =
+    catalog.isFetching || selection.isFetching || save.isPending;
   const canSave: boolean =
-    Boolean(catalog.data?.length) &&
-    !hasLoadError &&
-    hasChanges &&
-    !isBusy;
+    Boolean(catalog.data?.length) && !hasLoadError && hasChanges && !isBusy;
   const submit = (event: FormEvent<HTMLFormElement>): void => {
     event.preventDefault();
     if (canSave) save.mutate({ lists: [...selected] });
   };
 
   return (
-    <Card className='rounded-xl bg-background'>
-      <form
-        onSubmit={submit}
-        aria-labelledby='creator-platform-label'
-        className='grid min-w-0 gap-3'
-      >
-        <div className='grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-start gap-3'>
-          <div className='flex min-w-0 flex-wrap items-start gap-x-4 gap-y-2'>
-            <span
-              id='creator-platform-label'
-              className='flex h-7 w-16 shrink-0 items-center font-display text-sm'
-            >
-              플랫폼
-            </span>
-            {hasLoadError ? (
-              <div className='flex flex-wrap items-center gap-2'>
-                <p role='alert' className='text-sm text-destructive'>
-                  플랫폼 설정을 불러오지 못했습니다.
-                </p>
-                <Button
-                  type='button'
-                  size='sm'
-                  variant='outline'
-                  disabled={catalog.isFetching || selection.isFetching}
-                  onClick={() => {
-                    if (catalog.isError) void catalog.refetch();
-                    if (selection.isError) void selection.refetch();
-                  }}
-                >
-                  다시 시도
-                </Button>
-              </div>
-            ) : isLoading ? (
-              <div role='status' className='flex gap-2'>
-                <span className='sr-only'>
-                  플랫폼 설정을 불러오는 중입니다.
-                </span>
-                <span
-                  aria-hidden='true'
-                  className='h-7 w-14 rounded-md bg-muted motion-safe:animate-pulse'
-                />
-                <span
-                  aria-hidden='true'
-                  className='h-7 w-16 rounded-md bg-muted motion-safe:animate-pulse'
-                />
-              </div>
-            ) : catalog.data?.length === 0 ? (
-              <p role='status' className='text-sm text-muted-foreground'>
-                선택 가능한 플랫폼 목록이 없습니다.
+    <form
+      onSubmit={submit}
+      aria-labelledby='creator-platform-label'
+      className='grid min-w-0 gap-3'
+    >
+      <div className='grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-start gap-3'>
+        <div className='flex min-w-0 flex-wrap items-start gap-x-4 gap-y-2'>
+          <span
+            id='creator-platform-label'
+            className='flex h-7 w-16 shrink-0 items-center font-display text-sm'
+          >
+            활동 플랫폼
+          </span>
+          {hasLoadError ? (
+            <div className='flex flex-wrap items-center gap-2'>
+              <p role='alert' className='text-sm text-destructive'>
+                플랫폼 설정을 불러오지 못했습니다.
               </p>
-            ) : catalog.data && (
+              <Button
+                type='button'
+                size='sm'
+                variant='outline'
+                disabled={catalog.isFetching || selection.isFetching}
+                onClick={() => {
+                  if (catalog.isError) void catalog.refetch();
+                  if (selection.isError) void selection.refetch();
+                }}
+              >
+                다시 시도
+              </Button>
+            </div>
+          ) : isLoading ? (
+            <div role='status' className='flex gap-2'>
+              <span className='sr-only'>플랫폼 설정을 불러오는 중입니다.</span>
+              <span
+                aria-hidden='true'
+                className='h-7 w-14 rounded-md bg-muted motion-safe:animate-pulse'
+              />
+              <span
+                aria-hidden='true'
+                className='h-7 w-16 rounded-md bg-muted motion-safe:animate-pulse'
+              />
+            </div>
+          ) : catalog.data?.length === 0 ? (
+            <p role='status' className='text-sm text-muted-foreground'>
+              선택 가능한 플랫폼 목록이 없습니다.
+            </p>
+          ) : (
+            catalog.data && (
               <div
                 role='group'
                 aria-labelledby='creator-platform-label'
                 className='flex min-w-0 flex-1 flex-wrap gap-2'
               >
-                {catalog.data.map(({ id, value }) => (
+                {catalog.data.map(({ id, value, imageUrl }) => (
                   <button
                     key={id}
                     type='button'
@@ -167,28 +167,29 @@ export const CreatorPlatformSettings = ({
                         className='size-3 shrink-0 text-primary'
                       />
                     )}
+                    <PlatformMark imageUrl={imageUrl} />
                     <span className='wrap-anywhere'>{value}</span>
                   </button>
                 ))}
               </div>
-            )}
-          </div>
-          <Button
-            type='submit'
-            size='sm'
-            variant='outline'
-            className='border-primary/30 bg-primary/15 text-primary hover:bg-primary/25 hover:text-primary'
-            disabled={!canSave}
-          >
-            {save.isPending ? '저장 중…' : '저장'}
-          </Button>
+            )
+          )}
         </div>
-        {save.isError && (
-          <p role='alert' className='text-sm text-destructive'>
-            플랫폼을 저장하지 못했습니다. 다시 시도해 주세요.
-          </p>
-        )}
-      </form>
-    </Card>
+        <Button
+          type='submit'
+          size='sm'
+          variant='outline'
+          className='border-primary/30 bg-primary/15 text-primary hover:bg-primary/25 hover:text-primary'
+          disabled={!canSave}
+        >
+          {save.isPending ? '저장 중…' : '저장'}
+        </Button>
+      </div>
+      {save.isError && (
+        <p role='alert' className='text-sm text-destructive'>
+          플랫폼을 저장하지 못했습니다. 다시 시도해 주세요.
+        </p>
+      )}
+    </form>
   );
 };

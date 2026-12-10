@@ -30,10 +30,10 @@ export const HeaderAuth = (): ReactElement => {
     <Button
       asChild
       variant='ghost'
-      className={`${headerButton} h-9 min-h-9 min-w-0 gap-2 px-3 py-1 text-foreground hover:bg-transparent sm:px-3 dark:hover:bg-transparent`}
+      className={`${headerButton} h-9 min-h-9 min-w-0 gap-2 bg-secondary px-3 py-1 text-foreground hover:bg-accent sm:px-3 dark:hover:bg-accent`}
     >
       <Link href='/mypage' aria-label={`${nickname}${role === 'CREATOR' ? ', 크리에이터' : ''} 마이페이지`}>
-        <ProfileAvatar key={`${id}:${profileImage ?? ''}`} src={profileImage} size={24} />
+        <ProfileAvatar key={`${id}:${profileImage ?? ''}`} src={profileImage} size={24} transparentFallback />
         <MemberNickname nickname={nickname} role={role} truncate className='max-w-24 sm:max-w-40' />
       </Link>
     </Button>
