@@ -1,9 +1,10 @@
 "use client";
 
-import { useState, type FormEvent, type ReactElement } from "react";
+import { useRef, useState, type ReactElement, type SubmitEvent } from "react";
 import Link from "next/link";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { PenLine } from "lucide-react";
+import { CircleAlert, Ellipsis, PenLine, Pencil, Trash2 } from "lucide-react";
+import { DropdownMenu } from "radix-ui";
 import { activitySummaryQueryKey } from "@/app/_features/providers/auth-provider";
 import {
   personalSignaturesPath, signatureDescriptionMaxLength, signatureTitleMaxLength,
@@ -19,22 +20,45 @@ import { Textarea } from "@/components/ui/textarea";
 const dateFormat = new Intl.DateTimeFormat("ko-KR", { dateStyle: "medium", timeZone: "Asia/Seoul" });
 type SignatureAction = Readonly<{ kind: "edit" | "delete"; signature: PersonalSignature }>;
 type Metadata = Readonly<{ title: string | null; description: string | null }>;
+type RepresentativeChange = Readonly<{ id: number; selected: boolean }>;
 type SignatureChange =
   | Readonly<{ kind: "edit"; id: number; metadata: Metadata }>
   | Readonly<{ kind: "delete"; id: number }>;
+
+const SignatureError = ({ message }: Readonly<{ message: string }>): ReactElement => (
+  <p role="alert" className="flex items-start gap-2 rounded-lg border border-destructive/25 bg-destructive/5 px-3 py-2 text-xs leading-relaxed text-destructive">
+    <CircleAlert aria-hidden="true" className="mt-0.5 size-3.5 shrink-0" />
+    <span>{message}</span>
+  </p>
+);
 
 export const SignatureSelection = (): ReactElement => {
   const { list, queryKey, request } = usePersonalSignatures();
   const queryClient = useQueryClient();
   const [action, setAction] = useState<SignatureAction | null>(null);
+  const changingRepresentative = useRef<boolean>(false);
+  const manageButton = useRef<HTMLElement | null>(null);
   const representative = useMutation({
     retry: false,
-    mutationFn: async (id: number): Promise<void> => {
-      await request<void>({ method: "PUT", url: `${personalSignaturesPath}/${id}/representative` });
+    mutationFn: async ({ id, selected }: RepresentativeChange): Promise<void> => {
+      await request<void>({
+        method: selected ? "PUT" : "DELETE",
+        url: `${personalSignaturesPath}/${id}/representative`,
+      });
     },
-    onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: activitySummaryQueryKey });
-      return queryClient.invalidateQueries({ queryKey });
+    onSuccess: async (_result, { id, selected }): Promise<void> => {
+      await queryClient.cancelQueries({ queryKey, exact: true });
+      queryClient.setQueryData<readonly PersonalSignature[]>(queryKey, (items) =>
+        items?.map((item) => {
+          if (selected) return { ...item, representative: item.id === id };
+          return item.id === id ? { ...item, representative: false } : item;
+        }),
+      );
+      if (selected) void queryClient.invalidateQueries({ queryKey: activitySummaryQueryKey });
+      await queryClient.invalidateQueries({ queryKey, exact: true });
+    },
+    onSettled: (): void => {
+      changingRepresentative.current = false;
     },
   });
   const change = useMutation({
@@ -65,12 +89,22 @@ export const SignatureSelection = (): ReactElement => {
     },
   });
 
+  const busy: boolean = representative.isPending || change.isPending;
+
+  const toggleRepresentative = (signature: PersonalSignature): void => {
+    if (busy || changingRepresentative.current) return;
+    changingRepresentative.current = true;
+    representative.mutate({ id: signature.id, selected: !signature.representative });
+  };
+
   const openAction = (next: SignatureAction): void => {
+    if (busy || changingRepresentative.current) return;
     change.reset();
+    manageButton.current = document.getElementById(`manage-signature-${next.signature.id}`);
     setAction(next);
   };
 
-  const submitChange = (event: FormEvent<HTMLFormElement>): void => {
+  const submitChange = (event: SubmitEvent<HTMLFormElement>): void => {
     event.preventDefault();
     if (!action || change.isPending) return;
     const id: number = action.signature.id;
@@ -85,39 +119,63 @@ export const SignatureSelection = (): ReactElement => {
   };
 
   if (list.isPending) return <SavedSignatureListSkeleton label="저장한 사인을 불러오는 중입니다." />;
-  if (list.isError) return <p role="alert" className="text-sm text-destructive">저장한 사인을 불러오지 못했습니다.</p>;
+  if (list.isError) return <SignatureError message="저장한 사인을 불러오지 못했습니다." />;
   if (list.data.length === 0) return (
     <div className="grid justify-items-center gap-4 rounded-xl border border-dashed border-border bg-background px-4 py-10 text-center">
       <span className="grid size-12 place-items-center rounded-full bg-primary/15 text-primary">
         <PenLine aria-hidden="true" className="size-5" />
       </span>
       <p className="text-sm font-bold">등록된 사인이 없습니다.</p>
-      <Button asChild variant="outline"><Link href="/mypage/signature-practice">사인 연습</Link></Button>
+      <Button asChild variant="outline"><Link id="empty-signatures-practice" href="/mypage/signature-practice">사인 연습</Link></Button>
     </div>
   );
 
   return (
     <>
-      {representative.isError && <p role="alert" className="mb-3 text-sm text-destructive">대표 사인을 변경하지 못했습니다.</p>}
       <ul className="grid gap-3 sm:grid-cols-2">
         {list.data.map((signature) => {
           const title: string | undefined = signature.title?.trim() || undefined;
+          const displayTitle: string = title ?? "제목 없는 사인";
           return (
-            <li key={signature.id} className="grid content-start gap-2 rounded-xl border border-border p-3">
-              <time dateTime={signature.createdAt} className="justify-self-end text-xs text-muted-foreground">
-                {dateFormat.format(new Date(signature.createdAt))}
-              </time>
+            <li key={signature.id} className="flex min-w-0 flex-col gap-3 rounded-xl border border-border bg-background/45 p-3 sm:p-4">
+              <div className="flex items-start justify-between gap-3">
+                <div className="min-w-0 space-y-1">
+                  <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                    <p className="min-w-0 wrap-anywhere text-sm font-semibold">{displayTitle}</p>
+                    {signature.representative && <RepresentativeSignatureBadge />}
+                  </div>
+                  <time dateTime={signature.createdAt} className="block text-xs text-muted-foreground">
+                    {dateFormat.format(new Date(signature.createdAt))}
+                  </time>
+                </div>
+                <DropdownMenu.Root modal={false}>
+                  <DropdownMenu.Trigger asChild>
+                    <Button id={`manage-signature-${signature.id}`} type="button" size="icon" variant="ghost"
+                      disabled={busy} aria-label={`${displayTitle} 관리`}>
+                      <Ellipsis aria-hidden="true" />
+                    </Button>
+                  </DropdownMenu.Trigger>
+                  <DropdownMenu.Portal>
+                    <DropdownMenu.Content align="end" sideOffset={4}
+                      onCloseAutoFocus={(event) => { if (manageButton.current) event.preventDefault(); }}
+                      className="z-50 min-w-32 rounded-lg border border-border bg-popover p-1 text-sm text-popover-foreground shadow-lg">
+                      <DropdownMenu.Item onSelect={() => openAction({ kind: "edit", signature })}
+                        className="flex cursor-pointer items-center gap-2 rounded-md px-2 py-2 outline-none data-highlighted:bg-accent">
+                        <Pencil aria-hidden="true" className="size-3.5" /> 수정
+                      </DropdownMenu.Item>
+                      <DropdownMenu.Item onSelect={() => openAction({ kind: "delete", signature })}
+                        className="flex cursor-pointer items-center gap-2 rounded-md px-2 py-2 text-destructive outline-none data-highlighted:bg-destructive/10">
+                        <Trash2 aria-hidden="true" className="size-3.5" /> 삭제
+                      </DropdownMenu.Item>
+                    </DropdownMenu.Content>
+                  </DropdownMenu.Portal>
+                </DropdownMenu.Root>
+              </div>
               <Dialog>
                 <DialogTrigger asChild>
                   <button type="button" aria-label={`${title ?? "사인"} 자세히 보기`}
-                    className="grid gap-2 rounded-lg text-left focus-visible:outline-2 focus-visible:outline-ring">
+                    className="block w-full rounded-lg focus-visible:outline-2 focus-visible:outline-ring">
                     <SavedSignatureImage id={signature.id} alt="" />
-                    {(title || signature.representative) && (
-                      <span className="flex flex-wrap items-center gap-2">
-                        {title && <span className="min-w-0 font-semibold wrap-anywhere">{title}</span>}
-                        {signature.representative && <RepresentativeSignatureBadge />}
-                      </span>
-                    )}
                   </button>
                 </DialogTrigger>
                 <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-lg">
@@ -129,25 +187,36 @@ export const SignatureSelection = (): ReactElement => {
                   </DialogDescription>
                 </DialogContent>
               </Dialog>
-              {signature.description && <p className="whitespace-pre-wrap wrap-anywhere text-sm">{signature.description}</p>}
-              <div className="flex flex-wrap gap-2">
-                <Button asChild size="sm" variant="outline">
+              {signature.description && <p className="whitespace-pre-wrap wrap-anywhere text-sm text-muted-foreground">{signature.description}</p>}
+              <div className="mt-auto flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-t border-border pt-3">
+                <Button asChild size="sm" variant="secondary" className="h-9 font-sans text-[11px]">
                   <Link href={`/mypage/signature-practice?signature=${signature.id}`}>따라 그리기</Link>
                 </Button>
-                {!signature.representative && <Button type="button" size="sm" variant="outline"
-                  disabled={representative.isPending} onClick={() => representative.mutate(signature.id)}>대표 사인으로 지정</Button>}
-                <Button type="button" size="sm" variant="outline" disabled={representative.isPending}
-                  onClick={() => openAction({ kind: "edit", signature })}>수정</Button>
-                <Button type="button" size="sm" variant="destructive" disabled={representative.isPending}
-                  onClick={() => openAction({ kind: "delete", signature })}>삭제</Button>
+                <Button type="button" size="sm" variant="outline" className="h-9 font-sans text-[11px]" disabled={busy}
+                  onClick={() => toggleRepresentative(signature)}>
+                  {signature.representative ? "대표 사인 해제" : "대표 사인으로 지정"}
+                </Button>
               </div>
+              {representative.isError && representative.variables?.id === signature.id && (
+                <SignatureError message={representative.variables.selected
+                  ? "대표 사인을 지정하지 못했습니다. 다시 시도해 주세요."
+                  : "대표 사인을 해제하지 못했습니다. 다시 시도해 주세요."} />
+              )}
             </li>
           );
         })}
       </ul>
       <Dialog open={action !== null} onOpenChange={(open) => { if (!open && !change.isPending) setAction(null); }}>
         {action && (
-          <DialogContent showCloseButton={false} className="sm:max-w-lg">
+          <DialogContent showCloseButton={false} className="sm:max-w-lg" onCloseAutoFocus={(event) => {
+            event.preventDefault();
+            const trigger: HTMLElement | null = manageButton.current;
+            manageButton.current = null;
+            const nextFocus: HTMLElement | null = trigger?.isConnected
+              ? trigger
+              : document.querySelector<HTMLElement>('[id^="manage-signature-"], #empty-signatures-practice');
+            nextFocus?.focus();
+          }}>
             <DialogTitle>{action.kind === "edit" ? "사인 수정" : "사인 삭제"}</DialogTitle>
             <DialogDescription>
               {action.kind === "edit" ? "사인의 제목과 설명을 수정할 수 있습니다." : "이 사인을 삭제하시겠어요?"}
@@ -168,9 +237,9 @@ export const SignatureSelection = (): ReactElement => {
                 </fieldset>
               )}
               {change.isError && (
-                <p role="alert" className="text-sm text-destructive">
-                  {action.kind === "edit" ? "사인을 수정하지 못했습니다." : "사인을 삭제하지 못했습니다."} 다시 시도해 주세요.
-                </p>
+                <SignatureError message={action.kind === "edit"
+                  ? "사인을 수정하지 못했습니다. 다시 시도해 주세요."
+                  : "사인을 삭제하지 못했습니다. 다시 시도해 주세요."} />
               )}
               <div className="flex justify-end gap-2">
                 <Button type="button" variant="outline" disabled={change.isPending} onClick={() => setAction(null)}>취소</Button>

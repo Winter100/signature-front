@@ -123,7 +123,12 @@ export const SentGifts = (): ReactElement => {
   const list = useQuery({
     queryKey: [...memberQueryKey, "sent-gifts", creator?.id, page],
     enabled: creator?.role === "CREATOR",
-    staleTime: Infinity, gcTime: Infinity, refetchOnMount: "always", retry: false,
+    staleTime: Infinity,
+    gcTime: Infinity,
+    refetchOnMount: true,
+    refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
+    retry: false,
     queryFn: async ({ signal }): Promise<SentGiftPage> =>
       (await request<SentGiftPage>({ url: `${sentGiftsUrl}?page=${page}&size=20`, method: "GET", signal })).data,
   });

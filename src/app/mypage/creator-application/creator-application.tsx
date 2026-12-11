@@ -24,6 +24,7 @@ type CreatorApplicationResponse = Readonly<{
     status: 'PENDING' | 'ACCEPTED' | 'REJECTED';
     createdAt: string;
     rejectionAcknowledged: boolean;
+    canReapply: boolean;
   }> | null;
 }>;
 
@@ -166,7 +167,7 @@ export const CreatorApplication = (): ReactElement => {
     );
   }
 
-  const canReapply: boolean = application?.status === 'REJECTED' && application.rejectionAcknowledged;
+  const canReapply: boolean = application?.canReapply ?? false;
 
   if (application && submittedAt && !canReapply) {
     const rejected: boolean = application.status === 'REJECTED';

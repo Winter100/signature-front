@@ -7,6 +7,15 @@ export const adminApplicationsKey = (memberId: number | undefined) =>
   [...memberQueryKey, "admin-creator-applications", memberId] as const;
 export const decisionReasonLimit = 500;
 
+export const safeApplicationHomepage = (homepage: string): string | undefined => {
+  try {
+    const url: URL = new URL(homepage);
+    return url.protocol === "http:" || url.protocol === "https:" ? url.href : undefined;
+  } catch {
+    return undefined;
+  }
+};
+
 export const applicationStatuses = [
   { value: "PENDING", label: "대기" },
   { value: "REJECTED", label: "거절" },
@@ -28,6 +37,7 @@ export type ApplicationSummary = Readonly<{
 }>;
 
 export type ApplicationDetail = ApplicationSummary & Readonly<{
+  memberId?: number | null;
   homepage: string;
   email: string | null;
   decisionReason: string | null;

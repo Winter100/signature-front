@@ -149,7 +149,7 @@ export const ProfileEditor = ({
       return;
     }
     event.currentTarget.value = '';
-    setImageError('5 MiB 이하의 PNG 또는 JPEG 이미지를 선택해 주세요.');
+    setImageError('5 MB 이하의 PNG 또는 JPEG 이미지를 선택해 주세요.');
   };
 
   const canSave: boolean =
@@ -213,7 +213,7 @@ export const ProfileEditor = ({
                 onChange={selectImage}
               />
               <p id='profile-image-hint' className='text-xs text-muted-foreground'>
-                PNG 또는 JPEG · 최대 5 MiB
+                PNG 또는 JPEG · 최대 5 MB
               </p>
               {imageError && (
                 <p role='alert' className='text-sm text-destructive'>

@@ -9,6 +9,10 @@ const apiBaseUrl: string = (
 const nextConfig: NextConfig = {
   cacheComponents: true,
   partialPrefetching: true,
+  redirects: async () => [
+    { source: "/mypage/admin/creators", destination: "/mypage/admin/users?role=CREATOR", permanent: false },
+    { source: "/mypage/admin/creators/:id", destination: "/mypage/admin/users/:id?role=CREATOR", permanent: false },
+  ],
   rewrites: async () => [
     ...[
       "/api/v1/auth/register",
@@ -35,6 +39,9 @@ const nextConfig: NextConfig = {
       "/api/v1/admin/creator-applications",
       "/api/v1/admin/creator-applications/:id(\\d+)",
       "/api/v1/admin/creator-applications/:id(\\d+)/decision",
+      "/api/v1/admin/creators",
+      "/api/v1/admin/creators/:path*",
+      "/api/v1/admin/users/:path*",
       "/api/v1/admin/platforms",
       "/api/v1/admin/platforms/:id(\\d+)",
       "/api/v1/admin/platforms/order",

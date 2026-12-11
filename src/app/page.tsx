@@ -1,5 +1,6 @@
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
+import { SampleSignatureNote } from "@/app/_features/components/sample-signature-note";
 import { Send } from "lucide-react";
 import Link from "next/link";
 import type { ReactElement } from "react";
@@ -21,12 +22,12 @@ const Home = (): ReactElement => (
             <Button asChild variant="outline"><Link href="/request">사인 요청하기 <Send aria-hidden="true" /></Link></Button>
           </div>
         </div>
-        <figure aria-label="가상의 손글씨가 담긴 사인 카드 샘플" className="relative isolate grid min-h-[clamp(15rem,61vw,24.375rem)] place-items-center overflow-hidden rounded-[28px] border border-[#454052] bg-[linear-gradient(#ffffff12_1px,transparent_1px),linear-gradient(90deg,#ffffff12_1px,transparent_1px),radial-gradient(ellipse_at_60%_55%,#4a3671,#1d192a_72%)] bg-size-[26px_26px,26px_26px,auto]">
+        <figure aria-label="루나의 사인 카드 샘플. 2026년 12월 11일, 고마워요." className="relative isolate grid min-h-[clamp(15rem,61vw,24.375rem)] place-items-center overflow-hidden rounded-[28px] border border-[#454052] bg-[linear-gradient(#ffffff12_1px,transparent_1px),linear-gradient(90deg,#ffffff12_1px,transparent_1px),radial-gradient(ellipse_at_60%_55%,#4a3671,#1d192a_72%)] bg-size-[26px_26px,26px_26px,auto]">
           <div aria-hidden="true" className="absolute h-[55%] w-[70%] translate-x-[9%] translate-y-[12%] rotate-13 rounded-[18px] border border-[#8973b5] bg-[repeating-linear-gradient(130deg,#372950_0_8px,#43315f_8px_9px)] shadow-xl shadow-black/50" />
           <div aria-hidden="true" className="z-10 grid min-h-[62%] w-[74%] -translate-x-[4%] -translate-y-[5%] -rotate-8 grid-rows-[auto_1fr_auto] rounded-[18px] border border-primary/45 bg-linear-[145deg,#333047,#191824_70%] p-[clamp(0.75rem,2.5vw,1.75rem)] text-foreground shadow-xl shadow-black/50">
             <div className="flex justify-between gap-2 text-xs sm:text-sm"><span>To. 언제나 응원해 주는 팬에게</span><span>✦</span></div>
             <div className="place-self-center font-signature text-[clamp(3rem,7vw,6.25rem)] leading-tight font-bold tracking-[-0.09em] text-primary italic text-shadow-[0_0_24px] text-shadow-primary/40">Luna</div>
-            <div className="border-t border-border pt-2 text-xs sm:text-sm">마음을 담아</div>
+            <SampleSignatureNote />
           </div>
         </figure>
       </div>

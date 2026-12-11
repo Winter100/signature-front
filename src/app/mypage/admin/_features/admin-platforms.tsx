@@ -227,7 +227,7 @@ export const AdminPlatforms = (): ReactElement => {
     if (!markTypes.includes(file.type) || file.size < 1 || file.size > maxMarkBytes) {
       event.currentTarget.value = '';
       setMark(null);
-      setError('512 KiB 이하의 PNG 또는 JPEG 이미지를 선택해 주세요.');
+      setError('512 KB 이하의 PNG 또는 JPEG 이미지를 선택해 주세요.');
       return;
     }
     setError('');
@@ -468,7 +468,7 @@ export const AdminPlatforms = (): ReactElement => {
                   </p>
                   <input ref={logoInput} id='admin-platform-mark' type='file' accept={markTypes.join(',')}
                     aria-label='로고 이미지' hidden disabled={busy} onChange={selectMark} />
-                  <p id='admin-platform-mark-hint' className='text-xs text-muted-foreground'>PNG 또는 JPEG · 최대 512 KiB</p>
+                  <p id='admin-platform-mark-hint' className='text-xs text-muted-foreground'>PNG 또는 JPEG · 최대 512 KB</p>
                   <Button type='button' size='sm' variant='outline' disabled={busy}
                     aria-describedby='admin-platform-mark-hint' onClick={() => logoInput.current?.click()}>
                     <Upload aria-hidden='true' /> {mark ? '다른 파일 선택' : '파일 선택'}

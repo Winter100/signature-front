@@ -17,19 +17,12 @@ import { Badge } from "@/components/ui/badge";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
+import { userManagementHref } from "./admin-users";
 import {
   adminApplicationsKey, applicationDate, applicationStatusLabel, creatorApplicationsApi, creatorApplicationsPath, decisionReasonLimit,
+  safeApplicationHomepage,
   type ApplicationDecision, type ApplicationDetail, type ApplicationSummary,
 } from "./creator-applications";
-
-const safeHomepage = (homepage: string): string | undefined => {
-  try {
-    const url = new URL(homepage);
-    if (url.protocol === "http:" || url.protocol === "https:") return url.href;
-  } catch {
-    return undefined;
-  }
-};
 
 export const CreatorApplicationDetail = (): ReactElement => {
   const { applicationId } = useParams<{ applicationId: string }>();
@@ -166,13 +159,22 @@ export const CreatorApplicationDetail = (): ReactElement => {
   }
 
   const application: ApplicationDetail = detail.data;
-  const homepage: string | undefined = safeHomepage(application.homepage);
+  const homepage: string | undefined = safeApplicationHomepage(application.homepage);
   const action = decision === "ACCEPTED" ? "승인" : "거절";
   const hasDecision: boolean = application.status === "ACCEPTED" || application.status === "REJECTED";
 
   return (
     <div className="space-y-4">
-      {back}
+      <div className="flex flex-wrap gap-2">
+        {back}
+        {application.status === "ACCEPTED" && application.memberId && (
+          <Button asChild size="sm" variant="outline">
+            <Link href={userManagementHref({
+              role: application.currentRole === "CREATOR" ? "CREATOR" : "USER", nickname: "", page: 0,
+            }, application.memberId)}>유저 상세 보기</Link>
+          </Button>
+        )}
+      </div>
       {needsView && viewed.isError && viewed.variables === applicationId && (
         <div className="flex flex-wrap items-center gap-2">
           <p role="alert" className="text-sm text-destructive">미확인 상태를 갱신하지 못했습니다.</p>
