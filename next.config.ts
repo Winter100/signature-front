@@ -7,6 +7,7 @@ const apiBaseUrl: string = (
 ).replace(/\/+$/, "");
 
 const nextConfig: NextConfig = {
+  ...(process.env.NEXT_BUILD_STANDALONE === "true" ? { output: "standalone" } : {}),
   cacheComponents: true,
   partialPrefetching: true,
   redirects: async () => [
