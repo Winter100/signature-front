@@ -9,20 +9,19 @@ import { SignatureGiftCard } from "@/app/_features/components/signature-gift-car
 import { RepresentativeSignatureBadge, SavedSignatureImage, SavedSignatureListSkeleton } from "@/app/_features/components/saved-signature";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Dialog, DialogContent, DialogDescription, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
-import Image from "next/image";
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useIsFetching, useIsMutating, useMutation, useQueryClient } from "@tanstack/react-query";
 import { isAxiosError } from "axios";
 import { Gift, Inbox, MessageSquare, PencilLine } from "lucide-react";
 import { signatureHeight, signatureWidth, useSignatureCanvas } from "@/app/_features/hooks/use-signature-canvas";
-import { useLayoutEffect, useRef, useState, type FormEvent, type ReactElement } from "react";
+import { useLayoutEffect, useRef, useState, type FormEvent, type PointerEvent, type ReactElement } from "react";
 import { useMemberRequest } from "@/app/_features/hooks/member-request";
 import { activitySummaryQueryKey, memberQueryKey, useAuthSession } from "@/app/_features/providers/auth-provider";
 import type { ReceivedRequest } from "@/app/mypage/received-requests/_features/data/received-requests";
 import { uploadSignatureImage } from "@/app/_features/upload-signature-image";
 import { SignatureTools, useSignatureTools } from "@/app/_features/hooks/use-signature-tools";
 import { loadSignatureBitmap, usePersonalSignatures } from "@/app/_features/hooks/use-personal-signatures";
+import { GiftConfirmationDialog } from "./gift-confirmation-dialog";
 
 type GiftDraft = Readonly<{ canvas: HTMLCanvasElement; signature: string; message: string | null }>;
 const receivedRequestsPath = "/mypage/received-requests";
@@ -32,6 +31,7 @@ export const GiftForm = ({ request, requestBusy }: Readonly<{ request: ReceivedR
   const [message, setMessage] = useState<string>(request.signInscription ?? "");
   const [confirmation, setConfirmation] = useState<GiftDraft | null>(null);
   const preview = useRef<HTMLCanvasElement>(null);
+  const eraserIndicator = useRef<HTMLSpanElement>(null);
   const previewFrame = useRef<number | null>(null);
   const visible = useRef<boolean>(false);
   const tools = useSignatureTools();
@@ -76,6 +76,25 @@ export const GiftForm = ({ request, requestBusy }: Readonly<{ request: ReceivedR
     });
   };
 
+  const hideEraserIndicator = (): void => {
+    if (eraserIndicator.current) eraserIndicator.current.hidden = true;
+  };
+
+  const updateEraserIndicator = (event: PointerEvent<HTMLCanvasElement>): void => {
+    const indicator = eraserIndicator.current;
+    if (!indicator || !event.isPrimary) return;
+    const bounds = event.currentTarget.getBoundingClientRect();
+    const x = (event.clientX - bounds.left) / bounds.width;
+    const y = (event.clientY - bounds.top) / bounds.height;
+    if (x < 0 || x > 1 || y < 0 || y > 1) {
+      hideEraserIndicator();
+      return;
+    }
+    indicator.style.left = `${x * 100}%`;
+    indicator.style.top = `${y * 100}%`;
+    indicator.hidden = false;
+  };
+
   const recipient: string = request.nickname?.trim() || request.fan.nickname || "응원해 주는 팬";
   const mutationKey = ["signature-gift", request.creator.id, request.id] as const;
   const sendingCount: number = useIsMutating({ mutationKey, exact: true });
@@ -116,6 +135,14 @@ export const GiftForm = ({ request, requestBusy }: Readonly<{ request: ReceivedR
   const locked: boolean = transmitting || requestBusy || samplePending ||
     personalSignatures.isFetching || personalSignatures.isPaused || (sampleOpen && thumbnailsFetching > 0);
   const alreadyProcessed: boolean = isAxiosError(gift.error) && gift.error.response?.status === 409;
+
+  const confirmationError: string | null = gift.isError
+    ? alreadyProcessed
+      ? "이미 처리된 사인 요청입니다."
+      : isAxiosError(gift.error)
+        ? "사인을 선물하지 못했습니다. 다시 시도해 주세요."
+        : gift.error.message
+    : null;
 
   const clear = (): void => {
     clearCanvas();
@@ -316,7 +343,7 @@ export const GiftForm = ({ request, requestBusy }: Readonly<{ request: ReceivedR
               </DialogContent>
             </Dialog>
           </SignatureTools>
-          <div className="mx-auto mt-3 w-full max-w-3xl overflow-hidden rounded-xl border border-border">
+          <div className="relative mx-auto mt-3 w-full max-w-3xl overflow-hidden rounded-xl border border-border">
             <canvas
               {...canvasProps}
               aria-label="사인 그리기 영역"
@@ -324,17 +351,42 @@ export const GiftForm = ({ request, requestBusy }: Readonly<{ request: ReceivedR
               inert={locked || confirmation !== null}
               onPointerDown={(event) => {
                 if (locked || confirmation || sending.current || loadingSample.current) return;
+                updateEraserIndicator(event);
                 canvasProps.onPointerDown?.(event);
                 refreshPreview();
               }}
               onPointerMove={(event) => {
-                if (locked || confirmation || !activePointer.current) return;
+                if (locked || confirmation) return;
+                updateEraserIndicator(event);
+                if (!activePointer.current) return;
                 canvasProps.onPointerMove?.(event);
                 refreshPreview();
               }}
+              onPointerEnter={updateEraserIndicator}
+              onPointerLeave={hideEraserIndicator}
+              onPointerUp={(event) => {
+                canvasProps.onPointerUp?.(event);
+                if (event.pointerType !== "mouse") hideEraserIndicator();
+              }}
+              onPointerCancel={(event) => {
+                canvasProps.onPointerCancel?.(event);
+                hideEraserIndicator();
+              }}
               aria-describedby={error && !sampleOpen ? "drawing-error" : undefined}
-              className="block h-auto w-full touch-none bg-white text-black"
+              className={`block h-auto w-full touch-none bg-white text-black${tools.pen.erase ? " cursor-none" : ""}`}
             />
+            {tools.pen.erase && !locked && confirmation === null && (
+              <span
+                ref={eraserIndicator}
+                aria-hidden="true"
+                hidden
+                className="pointer-events-none absolute -translate-x-1/2 -translate-y-1/2 rounded-full bg-white/30 ring-1 ring-black/70"
+                style={{
+                  width: `${tools.pen.width * 100 / signatureWidth}%`,
+                  height: `${tools.pen.width * 100 / signatureHeight}%`,
+                }}
+              />
+            )}
           </div>
           {error && !sampleOpen && <p id="drawing-error" role="alert" className="mt-2 text-sm text-destructive">{error}</p>}
         </section>
@@ -365,55 +417,25 @@ export const GiftForm = ({ request, requestBusy }: Readonly<{ request: ReceivedR
           </div>
         </form>
       </Card>
-      <Dialog open={confirmation !== null} onOpenChange={(open) => {
-        if (!open && !locked && !sending.current && !alreadyProcessed) setConfirmation(null);
-      }}>
-        <DialogContent aria-busy={locked} showCloseButton={false}
-          className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-lg">
-          <DialogTitle>이대로 사인을 선물할까요?</DialogTitle>
-          <DialogDescription>확인을 누르면 아래 사인 카드가 팬에게 전달됩니다.</DialogDescription>
-          {confirmation && (
-            <SignatureGiftCard recipient={recipient} sender={request.creator.nickname}
-              senderRole={request.creator.role} message={confirmation.message}>
-              <Image src={confirmation.signature} alt="선물할 사인" width={signatureWidth} height={signatureHeight}
-                unoptimized className="absolute inset-0 h-full w-full bg-white object-contain" />
-            </SignatureGiftCard>
-          )}
-          {gift.isError && (
-            <div className="mt-3 space-y-2">
-              <p role="alert" className="text-sm text-destructive">
-                {alreadyProcessed
-                  ? "이미 처리된 사인 요청입니다."
-                  : isAxiosError(gift.error)
-                    ? "사인을 선물하지 못했습니다. 다시 시도해 주세요."
-                    : gift.error.message}
-              </p>
-              {alreadyProcessed && (
-                (locked ? <span aria-disabled="true">받은 요청 목록</span> : <Link
-                  href={receivedRequestsPath}
-                  className="text-sm font-bold text-primary hover:underline"
-                  onClick={() => void queryClient.invalidateQueries({
-                    queryKey: [...memberQueryKey, "received-sign-requests"],
-                    refetchType: "none",
-                  })}
-                >
-                  받은 요청 목록
-                </Link>)
-              )}
-            </div>
-          )}
-          {!alreadyProcessed && (
-            <div className="flex justify-end gap-2">
-              <Button type="button" variant="outline" disabled={locked} onClick={() => setConfirmation(null)}>
-                취소
-              </Button>
-              <Button type="button" disabled={locked} onClick={confirmGift}>
-                {transmitting ? "선물 보내는 중…" : "확인"}
-              </Button>
-            </div>
-          )}
-        </DialogContent>
-      </Dialog>
+      <GiftConfirmationDialog
+        confirmation={confirmation}
+        creator={request.creator}
+        recipient={recipient}
+        locked={locked}
+        transmitting={transmitting}
+        alreadyProcessed={alreadyProcessed}
+        errorMessage={confirmationError}
+        receivedRequestsPath={receivedRequestsPath}
+        onClose={() => {
+          if (!locked && !sending.current && !alreadyProcessed) setConfirmation(null);
+        }}
+        onCancel={() => setConfirmation(null)}
+        onConfirm={confirmGift}
+        onReturn={() => void queryClient.invalidateQueries({
+          queryKey: [...memberQueryKey, "received-sign-requests"],
+          refetchType: "none",
+        })}
+      />
     </div>
   );
 };

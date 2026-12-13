@@ -22,19 +22,19 @@ import {
 const gridClass: string = "grid max-w-4xl grid-cols-1 gap-4 min-[420px]:grid-cols-2 md:grid-cols-3 sm:gap-6";
 
 export const CreatorSearch = (): ReactElement => {
-  const [selectedPlatform, setSelectedPlatform] = useState<number | null>(null);
-  const directory = useCreatorDirectory();
-  const platformQuery = useQuery(creatorPlatformsQuery);
   const { session } = useAuthSession();
-  const creators: readonly DirectoryCreator[] = (directory.data ?? [])
-    .filter(({ id }) => id !== session?.simpleMember.id);
+  const [selectedPlatform, setSelectedPlatform] = useState<number | null>(null);
+  const [page, setPage] = useState<number>(0);
+  const platformQuery = useQuery(creatorPlatformsQuery);
   const platforms: readonly CreatorPlatform[] = platformQuery.data ?? [];
   const filter = platformQuery.isError ? undefined : platforms.find(({ id }) => id === selectedPlatform);
-  const matches: readonly DirectoryCreator[] = !filter
-    ? creators
-    : creators.filter((creator): boolean =>
-      creator.platformDetails?.some(({ id }) => id === filter.id) ?? creator.platforms.includes(filter.value),
-    );
+  const directory = useCreatorDirectory(page, filter?.id ?? null);
+  const result = directory.data;
+  const lastPage = Math.max(0, (result?.totalPages ?? 0) - 1);
+
+  if (result && !directory.isFetching && !directory.isError && page > lastPage) {
+    setPage(lastPage);
+  }
 
   return (
     <>
@@ -56,7 +56,10 @@ export const CreatorSearch = (): ReactElement => {
           {[1, 2, 3, 4].map((item: number) => <Skeleton key={item} className="h-8 w-16 rounded-full" />)}
         </div>
       ) : (
-        <CreatorFilters platforms={platforms} selected={filter?.id ?? null} onSelect={setSelectedPlatform} />
+        <CreatorFilters platforms={platforms} selected={filter?.id ?? null} onSelect={(platformId) => {
+          setSelectedPlatform(platformId);
+          setPage(0);
+        }} />
       )}
       {directory.isPending ? (
         <div role="status" aria-label="크리에이터 목록을 불러오는 중입니다." className={gridClass}>
@@ -83,17 +86,30 @@ export const CreatorSearch = (): ReactElement => {
             크리에이터 목록 다시 시도
           </Button>
         </div>
-      ) : matches.length > 0 ? (
+      ) : result && result.items.length > 0 ? (
         <ul className={gridClass}>
-          {matches.map((creator: DirectoryCreator) => (
-            <li key={creator.id}>
-              <Card asChild className="block h-full p-4 transition-colors hover:border-primary hover:bg-primary/5 sm:p-4">
-                <Link href={`/request/${creator.id}`}>
-                  <CreatorIdentity creator={creator} size={56} />
-                </Link>
-              </Card>
-            </li>
-          ))}
+          {result.items.map((creator: DirectoryCreator) => {
+            const isOwnProfile: boolean = creator.id === session?.simpleMember.id;
+            const identity = <CreatorIdentity creator={creator} size={56} />;
+
+            return (
+              <li key={creator.id}>
+                {isOwnProfile ? (
+                  <Card className="relative flex h-full items-center justify-between gap-2 overflow-hidden p-4 select-none sm:p-4">
+                    {identity}
+                    <span aria-hidden="true" className="absolute inset-0 bg-black/60" />
+                    <span className="relative shrink-0 rounded-full bg-secondary px-2.5 py-1 text-xs font-semibold text-foreground">
+                      나
+                    </span>
+                  </Card>
+                ) : (
+                  <Card asChild className="block h-full p-4 transition-colors hover:border-primary hover:bg-primary/5 sm:p-4">
+                    <Link href={`/request/${creator.id}`}>{identity}</Link>
+                  </Card>
+                )}
+              </li>
+            );
+          })}
         </ul>
       ) : (
         <div className="mx-auto grid max-w-4xl justify-items-center gap-4 rounded-xl border border-dashed border-border bg-background px-4 py-10 text-center">
@@ -101,11 +117,20 @@ export const CreatorSearch = (): ReactElement => {
             <Users aria-hidden="true" className="size-5" />
           </span>
           <p role="status" className="text-sm font-bold">
-            {creators.length === 0
-              ? "현재 사인 요청을 받을 수 있는 크리에이터가 없습니다."
-              : "이 플랫폼에서 사인 요청을 받을 수 있는 크리에이터가 없습니다."}
+            {filter
+              ? "이 플랫폼에서 사인 요청을 받을 수 있는 크리에이터가 없습니다."
+              : "현재 사인 요청을 받을 수 있는 크리에이터가 없습니다."}
           </p>
         </div>
+      )}
+      {result && !directory.isError && result.totalPages > 1 && (
+        <nav aria-label="크리에이터 목록 페이지" className="mt-6 flex items-center justify-center gap-3">
+          <Button type="button" variant="outline" size="sm" disabled={directory.isFetching || page === 0}
+            onClick={() => setPage(page - 1)}>이전</Button>
+          <span className="text-sm tabular-nums">{page + 1} / {result.totalPages}</span>
+          <Button type="button" variant="outline" size="sm" disabled={directory.isFetching || page >= lastPage}
+            onClick={() => setPage(page + 1)}>다음</Button>
+        </nav>
       )}
     </>
   );

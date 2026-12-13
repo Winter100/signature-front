@@ -34,7 +34,12 @@ export const HeaderAuth = (): ReactElement => {
     >
       <Link href='/mypage' aria-label={`${nickname}${role === 'CREATOR' ? ', 크리에이터' : ''} 마이페이지`}>
         <ProfileAvatar key={`${id}:${profileImage ?? ''}`} src={profileImage} size={24} transparentFallback />
-        <MemberNickname nickname={nickname} role={role} truncate className='max-w-24 sm:max-w-40' />
+        <MemberNickname
+          nickname={nickname}
+          role={role}
+          truncate
+          className='max-w-24 items-center leading-5 sm:max-w-40 [&>:first-child]:relative [&>:first-child]:top-px'
+        />
       </Link>
     </Button>
   );

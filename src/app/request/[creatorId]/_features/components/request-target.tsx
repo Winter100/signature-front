@@ -12,7 +12,7 @@ import { Card } from "@/components/ui/card";
 import type { MemberRole } from "@/app/_features/components/member-nickname";
 import { RequestDetails } from "./request-details";
 import { RequestForm } from "./request-form";
-import { useCreatorDirectory, type DirectoryCreator } from "@/app/request/_features/creator-directory";
+import { useRequestableCreator } from "@/app/request/_features/creator-directory";
 
 type RequestTargetProps = Readonly<{ creatorId: string }>;
 
@@ -72,7 +72,7 @@ const CreatorRequest = ({ creatorId }: RequestTargetProps): ReactElement => {
     return () => window.clearTimeout(timer);
   }, [refetch]);
 
-  const directory = useCreatorDirectory(today.isFetchedAfterMount && today.data?.request === null);
+  const target = useRequestableCreator(creatorId, today.isFetchedAfterMount && today.data?.request === null);
 
   if (today.isError || (today.data && today.data.request === undefined)) {
     return (
@@ -110,10 +110,19 @@ const CreatorRequest = ({ creatorId }: RequestTargetProps): ReactElement => {
     );
   }
 
-  if (directory.isPending) return <RequestSkeleton />;
-  if (directory.isError) return <p role="alert">크리에이터 정보를 불러오지 못했습니다.</p>;
+  if (target.isError) {
+    return (
+      <div className="grid justify-items-start gap-3">
+        <p role="alert" className="text-sm text-destructive">크리에이터 정보를 불러오지 못했습니다.</p>
+        <Button type="button" variant="outline" disabled={target.isFetching} onClick={() => void target.refetch()}>
+          다시 시도
+        </Button>
+      </div>
+    );
+  }
+  if (target.isPending || !target.isFetchedAfterMount) return <RequestSkeleton />;
 
-  const creator: DirectoryCreator | undefined = directory.data.find(({ id }: DirectoryCreator) => String(id) === creatorId);
+  const creator = target.data;
   if (!creator) return <p role="status">이 크리에이터에게는 현재 사인을 요청할 수 없습니다.</p>;
   return <RequestForm key={creator.id} creator={creator} onSubmitted={async () => { await refetch(); }} />;
 };

@@ -1,40 +1,23 @@
 "use client";
 
 import { useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowLeft, Check, Gift } from "lucide-react";
-import { useCallback, useRef, useState, type FormEvent, type ReactElement } from "react";
-import { MemberNickname, type MemberRole } from "@/app/_features/components/member-nickname";
+import { ArrowLeft, Gift } from "lucide-react";
+import { useRef, useState, type FormEvent, type ReactElement } from "react";
+import { MemberNickname } from "@/app/_features/components/member-nickname";
 import { ProfileAvatar } from "@/app/_features/components/profile-avatar";
-import { SignatureGiftCard } from "@/app/_features/components/signature-gift-card";
 import { useMemberRequest } from "@/app/_features/hooks/member-request";
-import { signatureHeight, signatureWidth } from "@/app/_features/hooks/use-signature-canvas";
 import { memberQueryKey, useAuthSession } from "@/app/_features/providers/auth-provider";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
-import { Textarea } from "@/components/ui/textarea";
+import { StoredSignatureCard, type Feedback, type StoredSignature } from "./stored-signature-card";
 import { createGiftCardPng, createSignaturePng, downloadPng } from "../download-signature";
 
-type Creator = Readonly<{ id: number; nickname: string | null; profileImage: string | null; role?: MemberRole | null }>;
-type StoredSignature = Readonly<{
-  id: number;
-  image: string | null;
-  imageKey: string | null;
-  description: string | null;
-  message: string | null;
-  createdAt: string;
-  recipientNickname?: string | null;
-  creatorNickname?: string | null;
-  creator?: Creator | null;
-}>;
+type Creator = NonNullable<StoredSignature["creator"]>;
 type CreatorGroupKey = number | "unknown";
 type CreatorGroup = Readonly<{ creator: Creator | null; signatures: StoredSignature[] }>;
-type Feedback = Readonly<{ id: number; type: "success" | "error"; message: string }>;
 
-const dateFormat = new Intl.DateTimeFormat("ko-KR", { dateStyle: "long", timeZone: "Asia/Seoul" });
 const legacyPngPrefix = "data:image/png;base64,";
-const memoLimit = 255;
 const unknownCreator = "크리에이터 정보 없음";
 const unknownRecipient = "받는 분 정보 없음";
 
@@ -49,20 +32,6 @@ const groupByCreator = (signatures: readonly StoredSignature[]): Map<CreatorGrou
     else groups.set(key, { creator, signatures: [signature] });
   }
   return groups;
-};
-
-const StoredSignatureImage = ({ image }: Readonly<{ image: Blob }>): ReactElement => {
-  const setImageSource = useCallback((node: HTMLImageElement | null): (() => void) | undefined => {
-    if (!node) return;
-    const url: string = URL.createObjectURL(image);
-    node.src = url;
-    return (): void => URL.revokeObjectURL(url);
-  }, [image]);
-
-  // The Next.js optimizer cannot access a browser Blob URL.
-  // eslint-disable-next-line @next/next/no-img-element
-  return <img ref={setImageSource} alt="선물로 받은 사인" width={signatureWidth} height={signatureHeight}
-    className="absolute inset-0 h-full w-full object-contain" />;
 };
 
 export const ReceivedSignatures = (): ReactElement => {
@@ -246,63 +215,21 @@ export const ReceivedSignatures = (): ReactElement => {
       <ul className="grid gap-4 sm:grid-cols-2">
         {selected.signatures.map((signature: StoredSignature, index: number): ReactElement => {
           const image = images[index];
-          const png: Blob | undefined = image.data;
           const status: Feedback | null = feedback?.id === signature.id ? feedback : null;
           return (
-            <li key={signature.id} className="min-w-0">
-              <Card className="h-full rounded-xl bg-background">
-                <div className="flex flex-wrap items-center gap-2">
-                  <Button type="button" variant="outline" size="sm" disabled={locked || !png}
-                    onClick={() => { if (png) download(signature, png, false); }}>사인 이미지만 내려받기</Button>
-                  <Button type="button" variant="outline" size="sm" disabled={locked || !png}
-                    onClick={() => { if (png) download(signature, png, true); }}>선물 카드 내려받기</Button>
-                  <time dateTime={signature.createdAt} className="ml-auto shrink-0 whitespace-nowrap text-xs text-muted-foreground">
-                    {dateFormat.format(new Date(signature.createdAt))}
-                  </time>
-                </div>
-                <SignatureGiftCard
-                  recipient={signature.recipientNickname ?? unknownRecipient}
-                  sender={signature.creatorNickname ?? signature.creator?.nickname ?? unknownCreator}
-                  senderRole={signature.creator?.role}
-                  message={signature.message}
-                >
-                  {png ? <StoredSignatureImage image={png} /> : image.isFetching || image.isPaused ? (
-                    <Skeleton label="사인 이미지를 불러오는 중입니다." className="absolute inset-0 rounded-none bg-black/10" />
-                  ) : (
-                    <div className="grid justify-items-center gap-2 p-3 text-center text-sm">
-                      <p role={image.isError ? "alert" : "status"}>
-                        {image.isError ? "사인 이미지를 불러오지 못했습니다." : "표시할 사인 이미지가 없습니다."}
-                      </p>
-                      {image.isError && (
-                        <Button type="button" size="sm" variant="outline" disabled={locked} onClick={() => void image.refetch()}>
-                          이미지 다시 시도
-                        </Button>
-                      )}
-                    </div>
-                  )}
-                </SignatureGiftCard>
-                <form onSubmit={(event) => saveMemo(event, signature.id)} className="mt-4 space-y-2">
-                  <Textarea key={signature.description ?? ""} aria-label="내 메모" className="resize-none" name="memo"
-                    defaultValue={signature.description ?? ""} maxLength={memoLimit}
-                    onChange={() => { if (status?.type === "success") setFeedback(null); }}
-                    disabled={locked} rows={2} placeholder="이 사인에 대한 소감이나 기억을 남겨 보세요." />
-                  <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-                    <Button type="submit" size="sm" disabled={locked}>메모 저장</Button>
-                    <span role="status">
-                      {status?.type === "success" && (
-                        <span className="inline-flex items-center gap-1.5 rounded-full bg-primary/10 px-2.5 py-1 text-xs font-medium text-primary">
-                          <Check aria-hidden="true" className="size-3.5" />
-                          {status.message}
-                        </span>
-                      )}
-                    </span>
-                  </div>
-                </form>
-                {status?.type === "error" && (
-                  <p className="mt-2 text-sm text-destructive" role="alert">{status.message}</p>
-                )}
-              </Card>
-            </li>
+            <StoredSignatureCard
+              key={signature.id}
+              signature={signature}
+              png={image.data}
+              locked={locked}
+              loadingImage={image.isFetching || image.isPaused}
+              imageFailed={image.isError}
+              status={status}
+              onImageRetry={() => void image.refetch()}
+              onDownload={(png, fullCard) => download(signature, png, fullCard)}
+              onMemoSave={(event) => saveMemo(event, signature.id)}
+              onMemoChange={() => { if (status?.type === "success") setFeedback(null); }}
+            />
           );
         })}
       </ul>

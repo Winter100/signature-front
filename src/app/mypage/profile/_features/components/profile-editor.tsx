@@ -1,5 +1,6 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { isAxiosError } from 'axios';
+import { ImagePlus, PencilLine } from 'lucide-react';
 import {
   useEffect,
   useRef,
@@ -167,33 +168,40 @@ export const ProfileEditor = ({
   };
 
   return (
-    <Card className='gap-4'>
+    <Card className={editing ? 'bg-background p-4 sm:p-5' : 'bg-primary/5 p-4 sm:p-5'}>
       {!editing && (
-        <div className='flex items-center gap-3'>
-          <ProfileAvatar src={member.profileImage} size={64} />
-          <p className='min-w-0 wrap-anywhere font-bold'>
-            <MemberNickname nickname={member.nickname} role={member.role} />
-          </p>
+        <div className='flex flex-wrap items-center gap-3 sm:gap-4'>
+          <div className='flex min-w-0 flex-1 items-center gap-3 sm:gap-4'>
+            <ProfileAvatar src={member.profileImage} size={64} />
+            <div className='min-w-0 space-y-1'>
+              <h3 className='text-xs font-medium text-muted-foreground'>프로필</h3>
+              <MemberNickname
+                nickname={member.nickname}
+                role={member.role}
+                className='justify-start text-base font-semibold sm:text-lg'
+              />
+            </div>
+          </div>
           <Button
             type='button'
             variant='outline'
-            className='ml-auto'
+            className='ml-auto h-9 min-h-9 gap-1.5 bg-background px-3 text-sm sm:px-3'
             onClick={() => {
               save.reset();
               setNickname(member.nickname);
               setEditing(true);
             }}
           >
-            프로필 수정
+            <PencilLine aria-hidden='true' className='size-3.5' /> 프로필 수정
           </Button>
         </div>
       )}
       {editing && (
         <form onSubmit={submit} aria-label='프로필 수정' aria-busy={save.isPending} className='space-y-4'>
-          <div className='flex flex-wrap items-center gap-4'>
-            <ProfileAvatar src={preview ?? member.profileImage} size={64} />
-            <div className='min-w-0 space-y-2'>
-              <p className='text-sm font-medium'>프로필 이미지</p>
+          <h3 className='text-base font-semibold'>프로필 수정</h3>
+          <div className='grid grid-cols-[auto_minmax(0,1fr)] items-start gap-x-4 gap-y-2 rounded-xl border border-border bg-card p-3 sm:gap-x-5 sm:p-4'>
+            <div className='grid justify-items-center gap-2'>
+              <ProfileAvatar src={preview ?? member.profileImage} size={64} />
               <Button
                 type='button'
                 variant='outline'
@@ -202,57 +210,85 @@ export const ProfileEditor = ({
                 disabled={save.isPending}
                 onClick={() => imageInput.current?.click()}
               >
-                이미지 변경
+                <ImagePlus aria-hidden='true' className='size-3.5' /> 이미지 변경
               </Button>
-              <input
-                ref={imageInput}
-                hidden
-                type='file'
-                accept={imageTypes.join(',')}
-                disabled={save.isPending}
-                onChange={selectImage}
-              />
-              <p id='profile-image-hint' className='text-xs text-muted-foreground'>
-                PNG 또는 JPEG · 최대 5 MB
-              </p>
-              {imageError && (
-                <p role='alert' className='text-sm text-destructive'>
-                  {imageError}
-                </p>
+            </div>
+            <div className='min-w-0 max-w-56 pt-1'>
+              {canEditNickname ? (
+                <div className='space-y-2'>
+                  <Label htmlFor='profile-nickname'>닉네임</Label>
+                  <Input
+                    id='profile-nickname'
+                    className='min-w-0'
+                    value={nickname}
+                    required
+                    maxLength={maxNicknameLength}
+                    disabled={save.isPending}
+                    onChange={(event: ChangeEvent<HTMLInputElement>): void => {
+                      save.reset();
+                      setNickname(event.currentTarget.value);
+                    }}
+                  />
+                </div>
+              ) : (
+                <div className='space-y-1'>
+                  <div className='flex items-center gap-1.5'>
+                    <p className='text-sm font-medium'>닉네임</p>
+                    <div className='group relative'>
+                      <button
+                        type='button'
+                        aria-label='닉네임 변경 제한 안내'
+                        aria-describedby='profile-nickname-hint'
+                        className='grid size-5 place-items-center rounded-full bg-muted text-xs font-semibold text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring'
+                      >
+                        <span aria-hidden='true'>!</span>
+                      </button>
+                      <div
+                        id='profile-nickname-hint'
+                        role='tooltip'
+                        className='invisible absolute right-0 top-full z-10 w-40 pt-2 group-hover:visible group-focus-within:visible'
+                      >
+                        <p className='rounded-lg border border-border bg-popover px-3 py-2 text-xs leading-relaxed text-popover-foreground shadow-md'>
+                          승인된 크리에이터 닉네임은 변경할 수 없습니다.
+                        </p>
+                      </div>
+                    </div>
+                  </div>
+                  <MemberNickname
+                    nickname={member.nickname}
+                    role={member.role}
+                    className='justify-start text-sm font-semibold'
+                  />
+                </div>
               )}
             </div>
+            <p id='profile-image-hint' className='col-span-2 text-xs text-muted-foreground'>
+              PNG 또는 JPEG · 최대 5 MB
+            </p>
+            <input
+              ref={imageInput}
+              hidden
+              type='file'
+              accept={imageTypes.join(',')}
+              disabled={save.isPending}
+              onChange={selectImage}
+            />
+            {imageError && (
+              <p role='alert' className='col-span-2 text-sm text-destructive'>
+                {imageError}
+              </p>
+            )}
           </div>
-          {canEditNickname ? (
-            <div className='space-y-2'>
-              <Label htmlFor='profile-nickname'>닉네임</Label>
-              <Input
-                id='profile-nickname'
-                value={nickname}
-                required
-                maxLength={maxNicknameLength}
-                disabled={save.isPending}
-                onChange={(event: ChangeEvent<HTMLInputElement>): void => {
-                  save.reset();
-                  setNickname(event.currentTarget.value);
-                }}
-              />
-            </div>
-          ) : (
-            <div className='space-y-1'>
-              <p className='text-sm font-medium'>닉네임</p>
-              <MemberNickname nickname={member.nickname} role={member.role} />
-              <p className='text-xs text-muted-foreground'>승인된 크리에이터 닉네임은 변경할 수 없습니다.</p>
-            </div>
-          )}
           {save.isError && (
             <p role='alert' className='text-sm text-destructive'>
               {save.error.message}
             </p>
           )}
-          <div className='flex flex-wrap justify-end gap-2 border-t border-border pt-3'>
+          <div className='flex flex-wrap justify-end gap-2'>
             <Button
               type='button'
               variant='outline'
+              className='h-9 min-h-9 px-4 text-sm sm:px-4'
               disabled={save.isPending}
               onClick={() => {
                 clearImage();
@@ -262,14 +298,14 @@ export const ProfileEditor = ({
             >
               취소
             </Button>
-            <Button type='submit' disabled={!canSave}>
+            <Button type='submit' className='h-9 min-h-9 px-4 text-sm sm:px-4' disabled={!canSave}>
               {save.isPending ? '저장 중…' : '저장'}
             </Button>
           </div>
         </form>
       )}
       {save.isSuccess && (
-        <p role='status' className='text-sm text-primary'>
+        <p role='status' className='mt-3 text-sm text-primary'>
           프로필을 저장했습니다.
         </p>
       )}

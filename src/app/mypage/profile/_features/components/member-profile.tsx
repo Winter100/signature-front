@@ -57,17 +57,17 @@ export const MemberProfile = (): ReactElement => {
     return (
       <div role='status' className='space-y-4'>
         <span className='sr-only'>내 정보를 불러오는 중입니다.</span>
-        <Card aria-hidden='true' className='flex items-center gap-4 motion-safe:animate-pulse'>
+        <Card aria-hidden='true' className='flex items-center gap-4 bg-primary/5 p-4 motion-safe:animate-pulse sm:p-5'>
           <div className='size-16 shrink-0 rounded-full bg-muted' />
           <div className='h-4 w-28 rounded bg-muted' />
         </Card>
-        <Card aria-hidden='true' className='divide-y divide-border p-0 motion-safe:animate-pulse sm:p-0'>
-          {['email', 'created', 'updated'].map((field) => (
-            <div key={field} className='grid gap-2 px-4 py-4 sm:grid-cols-[8rem_minmax(0,1fr)] sm:px-5'>
-              <div className='h-4 w-16 rounded bg-muted' />
-              <div className='h-4 w-full max-w-48 rounded bg-muted' />
-            </div>
-          ))}
+        <Card aria-hidden='true' className='space-y-3 bg-background p-4 motion-safe:animate-pulse sm:p-5'>
+          <div className='h-4 w-20 rounded bg-muted' />
+          <div className='grid gap-2 lg:grid-cols-[minmax(0,2fr)_repeat(2,minmax(0,1fr))]'>
+            {['email', 'created', 'updated'].map((field) => (
+              <div key={field} className='h-14 rounded-lg bg-muted' />
+            ))}
+          </div>
         </Card>
       </div>
     );
@@ -106,21 +106,21 @@ export const MemberProfile = (): ReactElement => {
   return (
     <div className='space-y-4'>
       <ProfileEditor key={session.simpleMember.id} member={session.simpleMember} />
-      <Card className='gap-0 overflow-hidden p-0 sm:p-0'>
-        <dl className='divide-y divide-border'>
-          {rows.map(({ label, icon: Icon, value }) => (
-            <div
-              key={label}
-              className='grid gap-2 px-4 py-4 sm:grid-cols-[8rem_minmax(0,1fr)] sm:items-center sm:px-5'
-            >
-              <dt className='flex items-center gap-2 text-sm text-muted-foreground'>
-                <Icon aria-hidden='true' className='size-4 text-primary' />
-                {label}
-              </dt>
-              <dd className='wrap-anywhere text-sm font-bold'>{value}</dd>
-            </div>
-          ))}
-        </dl>
+      <Card asChild className='bg-background p-4 sm:p-5'>
+        <section aria-labelledby='account-details-title'>
+          <h3 id='account-details-title' className='mb-3 text-sm font-semibold'>계정 정보</h3>
+          <dl className='grid gap-2 lg:grid-cols-[minmax(0,2fr)_repeat(2,minmax(0,1fr))]'>
+            {rows.map(({ label, icon: Icon, value }) => (
+              <div key={label} className='min-w-0 rounded-xl border border-border bg-card px-3 py-2.5'>
+                <dt className='flex items-center gap-2 text-xs text-muted-foreground'>
+                  <Icon aria-hidden='true' className='size-3.5 shrink-0 text-primary' />
+                  {label}
+                </dt>
+                <dd className='mt-1.5 wrap-anywhere text-sm font-medium'>{value}</dd>
+              </div>
+            ))}
+          </dl>
+        </section>
       </Card>
     </div>
   );

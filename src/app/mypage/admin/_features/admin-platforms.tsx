@@ -4,7 +4,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { isAxiosError } from 'axios';
-import { ArrowDown, ArrowUp, ImageIcon, Inbox, Plus, Upload } from 'lucide-react';
+import { Inbox, Plus } from 'lucide-react';
 import { useEffect, useRef, useState, type ChangeEvent, type FormEvent, type ReactElement } from 'react';
 import { useMemberRequest } from '@/app/_features/hooks/member-request';
 import { uploadImage } from '@/app/_features/upload-image';
@@ -17,26 +17,16 @@ import {
   creatorPlatformsQuery,
   type CreatorPlatform,
 } from '@/app/request/_features/creator-directory';
-import { PlatformMark } from '@/app/request/_features/components/platform-mark';
 import { Button } from '@/components/ui/button';
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogTitle,
-} from '@/components/ui/dialog';
-import { Input } from '@/components/ui/input';
+import { markTypes, PlatformEditorDialog, type PlatformEditor, type PlatformMarkDraft } from './platform-editor-dialog';
+import { PlatformOrderList } from './platform-order-list';
 
 const platformApi = '/api/v1/admin/platforms';
-const markTypes: readonly string[] = ['image/png', 'image/jpeg'];
 const maxMarkBytes: number = 512 * 1024;
 type OrderDraft = Readonly<{
   expected: readonly number[];
   ids: readonly number[];
 }>;
-type Editor =
-  | Readonly<{ action: 'add' }>
-  | Readonly<{ action: 'rename' | 'delete' | 'mark' | 'remove-mark'; platform: CreatorPlatform }>;
 type Change =
   | Readonly<{ action: 'add'; value: string }>
   | Readonly<{ action: 'rename'; id: number; value: string }>
@@ -55,12 +45,11 @@ export const AdminPlatforms = (): ReactElement => {
     session?.simpleMember.id,
   ] as const;
   const [draft, setDraft] = useState<OrderDraft | null>(null);
-  const [editor, setEditor] = useState<Editor | null>(null);
+  const [editor, setEditor] = useState<PlatformEditor | null>(null);
   const [value, setValue] = useState<string>('');
   const [feedback, setFeedback] = useState<string>('');
   const [error, setError] = useState<string>('');
-  const [mark, setMark] = useState<Readonly<{ file: File; preview: string }> | null>(null);
-  const logoInput = useRef<HTMLInputElement>(null);
+  const [mark, setMark] = useState<PlatformMarkDraft | null>(null);
   const uploadedMark = useRef<Readonly<{ file: File; key: string; expiresAt: string }> | null>(null);
   useEffect(() => {
     if (mark) return () => URL.revokeObjectURL(mark.preview);
@@ -205,13 +194,7 @@ export const AdminPlatforms = (): ReactElement => {
     draft && ids.some((id, position) => id !== draft.expected[position]),
   );
   const busy: boolean = catalog.isFetching || mutation.isPending;
-  const actionLabel: string = editor?.action === 'mark' ? '저장'
-    : editor?.action === 'delete' || editor?.action === 'remove-mark' ? '삭제'
-      : editor?.action === 'rename' ? '수정' : '추가';
-  const removing: boolean = editor?.action === 'delete' || editor?.action === 'remove-mark';
-  const editingName: boolean = editor?.action === 'add' || editor?.action === 'rename';
-
-  const openEditor = (next: Editor): void => {
+  const openEditor = (next: PlatformEditor): void => {
     setError('');
     setFeedback('');
     setValue(next.action === 'rename' ? next.platform.value : '');
@@ -346,75 +329,13 @@ export const AdminPlatforms = (): ReactElement => {
           <p className='text-sm font-bold'>등록된 플랫폼이 없습니다.</p>
         </div>
       ) : (
-        <ol
-          aria-label='플랫폼 표시 순서'
-          className='divide-y divide-border rounded-xl border border-border'
-        >
-          {displayed.map((platform, index) => (
-            <li
-              key={platform.id}
-              className='flex flex-wrap items-center justify-between gap-x-3 gap-y-2 px-3 py-2.5'
-            >
-              <div className='flex min-w-0 items-center gap-3'>
-                <span className='w-6 shrink-0 text-right text-xs tabular-nums text-muted-foreground'>
-                  {index + 1}
-                </span>
-                <span aria-hidden='true' className='grid size-6 shrink-0 place-items-center'>
-                  <PlatformMark imageUrl={platform.imageUrl} className='size-6' />
-                </span>
-                <span className='min-w-0 wrap-anywhere text-sm font-semibold'>
-                  {platform.value}
-                </span>
-              </div>
-              <div className='flex flex-wrap gap-1'>
-                <Button
-                  type='button'
-                  size='sm'
-                  variant='ghost'
-                  aria-label={`${platform.value} 위로 이동`}
-                  disabled={busy || index === 0}
-                  onClick={() => move(index, -1)}
-                >
-                  <ArrowUp aria-hidden='true' />
-                </Button>
-                <Button
-                  type='button'
-                  size='sm'
-                  variant='ghost'
-                  aria-label={`${platform.value} 아래로 이동`}
-                  disabled={busy || index === displayed.length - 1}
-                  onClick={() => move(index, 1)}
-                >
-                  <ArrowDown aria-hidden='true' />
-                </Button>
-                <Button
-                  type='button'
-                  size='sm'
-                  variant='ghost'
-                  disabled={busy || dirty}
-                  onClick={() => openEditor({ action: 'rename', platform })}
-                >
-                  수정
-                </Button>
-                <Button type='button' size='sm' variant='ghost' disabled={busy || dirty}
-                  aria-label={`${platform.value} 로고 설정`}
-                  onClick={() => openEditor({ action: 'mark', platform })}>
-                  로고 설정
-                </Button>
-                <Button
-                  type='button'
-                  size='sm'
-                  variant='ghost'
-                  className='text-destructive'
-                  disabled={busy || dirty}
-                  onClick={() => openEditor({ action: 'delete', platform })}
-                >
-                  삭제
-                </Button>
-              </div>
-            </li>
-          ))}
-        </ol>
+        <PlatformOrderList
+          platforms={displayed}
+          busy={busy}
+          dirty={dirty}
+          onMove={move}
+          onEdit={openEditor}
+        />
       )}
       {error && !editor && (
         <p role='alert' className='text-sm text-destructive'>
@@ -424,93 +345,21 @@ export const AdminPlatforms = (): ReactElement => {
       <p role='status' className='text-sm text-primary empty:hidden'>
         {feedback}
       </p>
-      <Dialog
-        open={editor !== null}
-        onOpenChange={(open) => {
-          if (!open && !busy) closeEditor();
+      <PlatformEditorDialog
+        editor={editor}
+        busy={busy}
+        value={value}
+        mark={mark}
+        error={error}
+        onNameChange={(name) => {
+          setValue(name);
+          setError('');
         }}
-      >
-        <DialogContent showCloseButton={!busy}>
-          <DialogTitle>{editor?.action === 'mark' ? '플랫폼 로고 설정'
-            : editor?.action === 'remove-mark' ? '플랫폼 로고 삭제' : `플랫폼 ${actionLabel}`}</DialogTitle>
-          <DialogDescription>
-            {editor?.action === 'delete'
-              ? `${editor.platform.value} 플랫폼을 삭제하면 크리에이터의 등록 목록에서도 제거됩니다.`
-              : editor?.action === 'remove-mark' ? `${editor.platform.value} 로고를 삭제할까요?`
-                : editor?.action === 'mark' ? `${editor.platform.value}에 표시할 이미지를 선택해 주세요.`
-                  : '플랫폼 이름을 입력해 주세요.'}
-          </DialogDescription>
-          <form onSubmit={submitEditor} className='space-y-4'>
-            {editingName && (
-              <div className='space-y-2'>
-                <Input
-                  id='admin-platform-name'
-                  maxLength={255}
-                  value={value}
-                  disabled={busy}
-                  onChange={(event) => {
-                    setValue(event.target.value);
-                    setError('');
-                  }}
-                />
-              </div>
-            )}
-            {editor?.action === 'mark' && (
-              <div className='grid grid-cols-[auto_minmax(0,1fr)] items-center gap-3 rounded-xl border border-border bg-background p-3'>
-                <div aria-hidden='true' className='grid size-16 shrink-0 place-items-center rounded-lg border border-border bg-muted p-2.5'>
-                  {mark || editor.platform.imageUrl
-                    ? <PlatformMark imageUrl={mark?.preview ?? editor.platform.imageUrl} className='size-10' />
-                    : <ImageIcon className='size-5 text-muted-foreground' />}
-                </div>
-                <div className='min-w-0 space-y-1.5'>
-                  <p className='truncate text-sm font-semibold' title={mark?.file.name}>
-                    {mark?.file.name ?? (editor.platform.imageUrl ? '현재 로고' : '등록된 로고 없음')}
-                  </p>
-                  <input ref={logoInput} id='admin-platform-mark' type='file' accept={markTypes.join(',')}
-                    aria-label='로고 이미지' hidden disabled={busy} onChange={selectMark} />
-                  <p id='admin-platform-mark-hint' className='text-xs text-muted-foreground'>PNG 또는 JPEG · 최대 512 KB</p>
-                  <Button type='button' size='sm' variant='outline' disabled={busy}
-                    aria-describedby='admin-platform-mark-hint' onClick={() => logoInput.current?.click()}>
-                    <Upload aria-hidden='true' /> {mark ? '다른 파일 선택' : '파일 선택'}
-                  </Button>
-                </div>
-              </div>
-            )}
-            {error && (
-              <p role='alert' className='text-sm text-destructive'>
-                {error}
-              </p>
-            )}
-            <div className='flex flex-wrap justify-end gap-2'>
-              {editor?.action === 'mark' && editor.platform.imageUrl && (
-                <Button type='button' variant='ghost' className='mr-auto text-destructive' disabled={busy}
-                  onClick={() => openEditor({ action: 'remove-mark', platform: editor.platform })}>
-                  로고 삭제
-                </Button>
-              )}
-              <Button
-                type='button'
-                variant='outline'
-                disabled={busy}
-                onClick={closeEditor}
-              >
-                취소
-              </Button>
-              <Button
-                type='submit'
-                variant={
-                  removing ? 'destructive' : 'default'
-                }
-                disabled={
-                  busy || (editingName && !value.trim()) || (editor?.action === 'mark' && !mark)
-                }
-              >
-                {busy ? '처리 중…' : actionLabel}
-              </Button>
-            </div>
-          </form>
-        </DialogContent>
-      </Dialog>
+        onSelectMark={selectMark}
+        onRemoveMark={(platform) => openEditor({ action: 'remove-mark', platform })}
+        onClose={closeEditor}
+        onSubmit={submitEditor}
+      />
     </div>
   );
 };

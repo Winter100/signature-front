@@ -25,7 +25,7 @@ export const CreatorIdentity = ({
   <div className="flex min-w-0 items-center gap-3">
     <ProfileAvatar src={creator.profileImage} size={size} />
     <div className="min-w-0 space-y-1.5">
-      <p className="wrap-anywhere font-bold"><MemberNickname nickname={creator.nickname} role={creator.role} /></p>
+      <MemberNickname nickname={creator.nickname} role={creator.role} className="justify-start font-bold" />
       <CreatorPlatformBadges platforms={creator.platformDetails ?? creator.platforms.map((value) => ({ id: value, value }))} />
     </div>
   </div>
