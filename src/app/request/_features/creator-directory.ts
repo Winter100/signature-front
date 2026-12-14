@@ -14,6 +14,7 @@ export type DirectoryCreator = Readonly<{
 
 export const creatorDirectoryKey = ["creator-directory"] as const;
 const directoryUrl = "/api/v1/member/allow/creators";
+const directoryPageSize = 36;
 
 type CreatorDirectoryPage = Readonly<{
   items: readonly DirectoryCreator[];
@@ -38,16 +39,17 @@ export const creatorPlatformsQuery = queryOptions({
   },
 });
 
-export const useCreatorDirectory = (page: number, platformId: number | null): UseQueryResult<CreatorDirectoryPage> => {
+export const useCreatorDirectory = (page: number, platformId: number | null, nickname: string): UseQueryResult<CreatorDirectoryPage> => {
   const { session } = useAuthSession();
 
   return useQuery({
-    queryKey: [...creatorDirectoryKey, "page", session?.simpleMember.id ?? null, platformId, page],
+    queryKey: [...creatorDirectoryKey, "page", session?.simpleMember.id ?? null, platformId, nickname, page],
     enabled: session !== undefined,
     refetchOnMount: "always",
     queryFn: async ({ signal }): Promise<CreatorDirectoryPage> => {
-      const params = new URLSearchParams({ page: String(page) });
+      const params = new URLSearchParams({ page: String(page), size: String(directoryPageSize) });
       if (platformId !== null) params.set("platformId", String(platformId));
+      if (nickname) params.set("nickname", nickname);
       const url = `${directoryUrl}/page?${params}`;
       // The public directory includes the viewer's card in the regular pagination.
       const { data } = await apiClient.get<CreatorDirectoryPage>(url, { signal, timeout: 10_000 });

@@ -17,7 +17,7 @@ export const CreatorFilters = ({ platforms, selected, onSelect }: CreatorFilters
   ];
 
   return (
-    <fieldset className="mb-6">
+    <fieldset className="min-w-0">
       <legend className="sr-only">크리에이터 필터</legend>
       <RadioGroup
         name="creator-filter"
