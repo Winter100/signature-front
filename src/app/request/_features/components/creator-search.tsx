@@ -19,7 +19,7 @@ import {
   type DirectoryCreator,
 } from "@/app/request/_features/creator-directory";
 
-const gridClass: string = "grid max-w-4xl grid-cols-1 gap-4 min-[420px]:grid-cols-2 md:grid-cols-3 sm:gap-6";
+const gridClass: string = "grid grid-cols-[repeat(auto-fill,minmax(min(100%,16.5rem),1fr))] gap-4 sm:gap-6";
 
 export const CreatorSearch = (): ReactElement => {
   const { session } = useAuthSession();
@@ -63,7 +63,7 @@ export const CreatorSearch = (): ReactElement => {
       )}
       {directory.isPending ? (
         <div role="status" aria-label="크리에이터 목록을 불러오는 중입니다." className={gridClass}>
-          {[1, 2, 3].map((item: number) => (
+          {[1, 2, 3, 4].map((item: number) => (
             <Card key={item} className="flex items-center gap-3 p-4 sm:p-4">
               <Skeleton className="size-14 shrink-0 rounded-full" />
               <div className="min-w-0 flex-1 space-y-2">
